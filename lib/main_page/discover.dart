@@ -7,6 +7,7 @@ import '../theme/theme_controller.dart';
 import '../widgets/boi_mela_banner.dart';
 import '../services/book_api.dart';
 import '../services/content_api.dart';
+import '../services/social_api.dart';
 import '../services/local_search_cache.dart';
 import '../widgets/image_provider_for_path.dart';
 import 'book_detail.dart';
@@ -51,11 +52,13 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   late int _selectedTab;
   bool _gridView = false;
   List<DiscoverBook> _remoteBooks = const [];
+  List<DiscoverBook> _followingBooks = const [];
   List<PublisherEntry> _remotePublishers = const [];
   List<WriterProfile> _remoteCoverArtists = const [];
 
   final List<String> _quickFilterChips = const [
     'All',
+    'Following',
     'Humayun Ahmed',
     'Boi Mela Bestsellers',
     'Sci-Fi & Thrillers',
@@ -69,6 +72,36 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     super.initState();
     _selectedTab = widget.initialTab;
     _loadRemoteContent();
+    _loadFollowingFeed();
+  }
+
+  DiscoverBook _discoverBookFrom(RemoteBook book) => DiscoverBook(
+    id: book.id,
+    creatorUid: book.creatorUid,
+    title: book.title,
+    author: book.authorName.isEmpty ? 'Unknown author' : book.authorName,
+    rating: book.ratingCount > 0
+        ? book.ratingAverage.toStringAsFixed(1)
+        : 'New',
+    reviewCount: book.ratingCount,
+    reviewable: true,
+    genre: book.genre ?? '',
+    description: book.description,
+    pageCount: book.pageCount,
+    isbn: book.isbn,
+    publication: book.publication,
+    goodreadsLink: book.goodreadsLink,
+    imageUrl: book.imageUrl,
+  );
+
+  Future<void> _loadFollowingFeed() async {
+    try {
+      final feed = await SocialApi().fetchFeed();
+      if (!mounted) return;
+      setState(() => _followingBooks = feed.map(_discoverBookFrom).toList());
+    } catch (error) {
+      debugPrint('Could not load following feed: $error');
+    }
   }
 
   Future<void> _loadRemoteContent() async {
@@ -84,24 +117,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         final writerBooks = values[0] as List<RemoteBook>;
         final publisherBooks = values[1] as List;
         _remoteBooks = [
-          ...writerBooks.map(
-            (book) => DiscoverBook(
-              id: book.id,
-              creatorUid: book.creatorUid,
-              title: book.title,
-              author: book.authorName.isEmpty
-                  ? 'Unknown author'
-                  : book.authorName,
-              rating: 'New',
-              genre: book.genre ?? '',
-              description: book.description,
-              pageCount: book.pageCount,
-              isbn: book.isbn,
-              publication: book.publication,
-              goodreadsLink: book.goodreadsLink,
-              imageUrl: book.imageUrl,
-            ),
-          ),
+          ...writerBooks.map(_discoverBookFrom),
           ...publisherBooks.whereType<Map<String, dynamic>>().map(
             (book) => DiscoverBook(
               id: book['id'] is String ? book['id'] as String : null,
@@ -169,7 +185,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   List<DiscoverBook> get _visibleBooks {
     final query = _query.trim().toLowerCase();
-    List<DiscoverBook> filtered = [...widget.books, ..._remoteBooks];
+    List<DiscoverBook> filtered = _selectedFilter == 'Following'
+        ? [..._followingBooks]
+        : [...widget.books, ..._remoteBooks];
 
     if (_selectedFilter == 'Humayun Ahmed') {
       filtered = filtered
@@ -228,6 +246,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           book: BookDetail(
             title: book.title,
             author: book.author,
+            id: book.reviewable ? book.id : null,
+            isPublished: book.reviewable,
+            reviewCount: book.reviewable ? book.reviewCount : null,
             rating: rating,
             pageCount: book.pageCount,
             genres: [book.genre],
@@ -605,6 +626,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               onTap: () {
                 HapticFeedback.lightImpact();
                 setState(() => _selectedFilter = chip);
+                if (chip == 'Following') _loadFollowingFeed();
               },
               borderRadius: BorderRadius.circular(20),
               child: AnimatedContainer(
@@ -679,7 +701,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           },
         ),
         if (books.isEmpty)
-          _buildEmptySection('No books found')
+          _buildEmptySection(
+            _selectedFilter == 'Following'
+                ? 'Follow writers to see their new books here'
+                : 'No books found',
+          )
         else if (_gridView)
           _buildGridView(books, availableWidth, theme)
         else

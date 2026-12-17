@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import cors from 'cors';
 import express from 'express';
 
+import { registerSocialRoutes } from './social.js';
+
 const localhostOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 /**
@@ -23,7 +25,7 @@ function buildCors({ corsOrigins, allowLocalhostOrigins }) {
           (allowLocalhostOrigins && localhostOrigin.test(origin)),
       );
     },
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Authorization', 'Content-Type'],
     maxAge: 600,
   });
@@ -123,6 +125,10 @@ function publicProfile(profile) {
     'averageDeliveryTime',
     'revisionPolicy',
     'publisherProfile',
+    'ratingAverage',
+    'ratingCount',
+    'followerCount',
+    'followingCount',
     'updatedAt',
   ];
   const result = Object.fromEntries(
@@ -190,6 +196,8 @@ export function createApp({
   publisherWorkspaces,
   conversations,
   messages,
+  reviews,
+  follows,
   verifyIdToken,
   corsOrigins = [],
   allowLocalhostOrigins = true,
@@ -264,6 +272,16 @@ export function createApp({
       return response.status(401).json({ error: 'The Firebase ID token is invalid or expired.' });
     }
   });
+
+  const social = reviews && follows
+    ? registerSocialRoutes(app, {
+        profiles,
+        books,
+        reviews,
+        follows,
+        serializeBook: (book) => contentResponse(book, 'books'),
+      })
+    : null;
 
   app.get('/api/profile', async (request, response) => {
     const profile = await profiles.findOne(
@@ -404,6 +422,12 @@ export function createApp({
       .limit(100)
       .toArray();
     const normalizedQuery = query.toLowerCase();
+    const followed = social
+      ? await social.followedAmong(
+          request.auth.uid,
+          profilesFound.map((profile) => profile._id),
+        )
+      : new Set();
     const result = profilesFound
       .filter((profile) => !normalizedQuery || [
         profile.name,
@@ -418,6 +442,7 @@ export function createApp({
         profileImageUrl: profile.profileImageData
           ? `/public/media/profiles/${profile.uid}`
           : null,
+        ...(social ? { isFollowing: followed.has(profile._id) } : {}),
       }));
     return response.json(result);
   });
@@ -441,15 +466,21 @@ export function createApp({
           .limit(200)
           .toArray()
       : [];
+    const followed = social
+      ? await social.followedAmong(request.auth.uid, [uid])
+      : new Set();
     return response.json({
       ...publicProfile(profile),
       profileImageUrl: profile.profileImageData
         ? `/public/media/profiles/${profile.uid}`
         : null,
+      ...(social ? { isFollowing: followed.has(uid) } : {}),
       publishedBookCount: writerBooks.length,
       books: writerBooks.map((book) => ({
+        id: book._id,
         title: cleanText(book.title, 200),
-        rating: 0,
+        rating: book.ratingAverage ?? 0,
+        reviewCount: book.ratingCount ?? 0,
         imageUrl: book.imageData
           ? `/public/media/books/${book._id}`
           : null,
@@ -618,6 +649,7 @@ export function createApp({
     if (result.deletedCount !== 1) {
       return response.status(404).json({ error: 'Book not found.' });
     }
+    await reviews?.deleteMany({ targetType: 'book', targetId: request.params.id });
     return response.status(204).end();
   });
 

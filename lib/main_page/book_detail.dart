@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../reader/sample_reader.dart';
 import '../services/book_api.dart';
 import '../services/content_api.dart';
+import '../services/social_api.dart';
+import '../social/social_widgets.dart';
 import '../theme/theme_controller.dart';
 import 'writer_profile.dart';
 import '../widgets/image_provider_for_path.dart';
@@ -85,6 +87,13 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   bool _sortByRating = false;
   bool _publishing = false;
   late bool _isPublished;
+  double? _liveRating;
+  int? _liveCount;
+
+  double get _rating => _liveRating ?? widget.book.rating;
+  int? get _reviewCount => _liveCount ?? widget.book.reviewCount;
+  bool get _hasLiveReviews =>
+      (widget.book.id ?? '').isNotEmpty && _isPublished;
 
   @override
   void initState() {
@@ -234,17 +243,35 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                               _buildExternalRating(theme),
                             ],
                             const SizedBox(height: 16),
-                            _buildReviewsHeading(theme),
-                            const SizedBox(height: 10),
-                            ..._sortedReviews.map(
-                              (review) => Padding(
-                                padding: const EdgeInsets.only(bottom: 9),
-                                child: _ReviewCard(
-                                  review: review,
-                                  theme: theme,
+                            if (_hasLiveReviews)
+                              ReviewsSection(
+                                target: ReviewTarget.book,
+                                targetId: widget.book.id!,
+                                onChanged: (average, count) {
+                                  if (!mounted) return;
+                                  if (_liveRating == average &&
+                                      _liveCount == count) {
+                                    return;
+                                  }
+                                  setState(() {
+                                    _liveRating = average;
+                                    _liveCount = count;
+                                  });
+                                },
+                              )
+                            else ...[
+                              _buildReviewsHeading(theme),
+                              const SizedBox(height: 10),
+                              ..._sortedReviews.map(
+                                (review) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 9),
+                                  child: _ReviewCard(
+                                    review: review,
+                                    theme: theme,
+                                  ),
                                 ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
                       ),
@@ -384,12 +411,12 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
               Row(
                 children: [
                   _RatingStars(
-                    rating: widget.book.rating,
+                    rating: _rating,
                     size: compact ? 16 : 18,
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    widget.book.rating.toStringAsFixed(1),
+                    _rating.toStringAsFixed(1),
                     style: TextStyle(
                       color: theme.isDark ? Colors.white : _deepTealInk,
                       fontSize: compact ? 13.5 : 15,
@@ -398,13 +425,13 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                   ),
                 ],
               ),
-              if (widget.book.reviewCount != null ||
+              if (_reviewCount != null ||
                   widget.book.pageCount != null) ...[
                 const SizedBox(height: 4),
                 Text(
                   [
-                    if (widget.book.reviewCount != null)
-                      '${widget.book.reviewCount} reviews',
+                    if (_reviewCount != null)
+                      '$_reviewCount ${_reviewCount == 1 ? 'review' : 'reviews'}',
                     if (widget.book.pageCount != null)
                       '${widget.book.pageCount} pages',
                   ].join('   |   '),

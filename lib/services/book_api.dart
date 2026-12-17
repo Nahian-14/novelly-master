@@ -29,6 +29,8 @@ class RemoteBook {
     this.publication = '',
     this.goodreadsLink = '',
     this.shelfCategory = '',
+    this.ratingAverage = 0,
+    this.ratingCount = 0,
   });
 
   factory RemoteBook.fromJson(Map<String, dynamic> json) {
@@ -54,6 +56,12 @@ class RemoteBook {
       publication: text('publication'),
       goodreadsLink: text('goodreadsLink'),
       shelfCategory: text('shelfCategory'),
+      ratingAverage: json['ratingAverage'] is num
+          ? (json['ratingAverage'] as num).toDouble()
+          : 0,
+      ratingCount: json['ratingCount'] is int
+          ? json['ratingCount'] as int
+          : 0,
     );
   }
 
@@ -71,6 +79,8 @@ class RemoteBook {
   final String publication;
   final String goodreadsLink;
   final String shelfCategory;
+  final double ratingAverage;
+  final int ratingCount;
 }
 
 class BookApi {

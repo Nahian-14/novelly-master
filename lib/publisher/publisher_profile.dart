@@ -8,6 +8,8 @@ import '../chat/direct_chat.dart';
 import '../main_page/novelly_bottom_navigation.dart';
 import '../main_page/writer_profile.dart';
 import '../services/content_api.dart';
+import '../services/social_api.dart';
+import '../social/social_widgets.dart';
 import '../theme/theme_controller.dart';
 import '../widgets/image_provider_for_path.dart';
 
@@ -420,6 +422,21 @@ class _PublisherProfileScreenState extends State<PublisherProfileScreen> {
                                 child: _booksSection(),
                               ),
                             ),
+                            if (_profile.accountId.isNotEmpty) ...[
+                              const SizedBox(height: 14),
+                              Center(
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 900,
+                                  ),
+                                  child: ReviewsSection(
+                                    target: ReviewTarget.publisher,
+                                    targetId: _profile.accountId,
+                                    title: 'Reviews',
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -514,6 +531,10 @@ class _PublisherProfileScreenState extends State<PublisherProfileScreen> {
               ),
             ),
           ),
+        if (_profile.accountId.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          FollowBar(uid: _profile.accountId, showButton: !editable),
+        ],
       ],
     );
 

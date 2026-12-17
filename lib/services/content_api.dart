@@ -85,6 +85,7 @@ class ContentApi {
       'POST' => await _client.post(uri, headers: headers, body: encodedBody),
       'PUT' => await _client.put(uri, headers: headers, body: encodedBody),
       'PATCH' => await _client.patch(uri, headers: headers, body: encodedBody),
+      'DELETE' => await _client.delete(uri, headers: headers),
       _ => throw ArgumentError.value(method, 'method', 'Unsupported method'),
     };
     return _decode(response);

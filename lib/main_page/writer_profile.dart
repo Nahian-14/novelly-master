@@ -8,6 +8,7 @@ import '../publisher/publisher_profile.dart';
 import '../theme/theme_controller.dart';
 import 'novelly_bottom_navigation.dart';
 import '../services/content_api.dart';
+import '../social/social_widgets.dart';
 import '../widgets/image_provider_for_path.dart';
 
 const _paper = Color(0xFFF4F0E7);
@@ -45,6 +46,11 @@ class WriterProfile {
     this.publicBookCount,
     this.followerIds = const [],
     this.publishers = const [],
+    this.followers,
+    this.following,
+    this.isFollowing = false,
+    this.ratingAverage = 0,
+    this.ratingCount = 0,
   });
 
   factory WriterProfile.fromJson(Map<String, dynamic> json) {
@@ -100,6 +106,10 @@ class WriterProfile {
           ? books.whereType<Map<String, dynamic>>().map((book) {
               final rating = book['rating'];
               return WriterBook(
+                id: book['id'] is String ? book['id'] as String : null,
+                reviewCount: book['reviewCount'] is int
+                    ? book['reviewCount'] as int
+                    : 0,
                 title: book['title'] is String ? book['title'] as String : '',
                 rating: rating is num ? rating.toDouble() : 0,
                 imagePath: book['imageUrl'] is String
@@ -111,6 +121,17 @@ class WriterProfile {
       publicBookCount: json['publishedBookCount'] is int
           ? json['publishedBookCount'] as int
           : null,
+      followers: json['followerCount'] is int
+          ? json['followerCount'] as int
+          : null,
+      following: json['followingCount'] is int
+          ? json['followingCount'] as int
+          : null,
+      isFollowing: json['isFollowing'] == true,
+      ratingAverage: json['ratingAverage'] is num
+          ? (json['ratingAverage'] as num).toDouble()
+          : 0,
+      ratingCount: json['ratingCount'] is int ? json['ratingCount'] as int : 0,
     );
   }
 
@@ -139,8 +160,17 @@ class WriterProfile {
   final int? publicBookCount;
   final List<String> followerIds;
   final List<String> publishers;
+  final int? followers;
+  final int? following;
+  final bool isFollowing;
+  final double ratingAverage;
+  final int ratingCount;
 
-  WriterProfile copyWith({List<WriterBook>? books}) => WriterProfile(
+  WriterProfile copyWith({
+    List<WriterBook>? books,
+    int? followers,
+    bool? isFollowing,
+  }) => WriterProfile(
     name: name,
     accountId: accountId,
     goodreads: goodreads,
@@ -166,15 +196,29 @@ class WriterProfile {
     publicBookCount: publicBookCount,
     followerIds: followerIds,
     publishers: publishers,
+    followers: followers ?? this.followers,
+    following: following,
+    isFollowing: isFollowing ?? this.isFollowing,
+    ratingAverage: ratingAverage,
+    ratingCount: ratingCount,
   );
 
   int get publishedBookCount => publicBookCount ?? books.length;
   int get reviewCount =>
-      books.fold(0, (total, book) => total + book.reviews.length);
-  int get followerCount => followerIds.length;
-  double get rating => books.isEmpty
-      ? 0
-      : books.fold(0.0, (total, book) => total + book.rating) / books.length;
+      ratingCount +
+      books.fold(
+        0,
+        (total, book) =>
+            total + (book.reviewCount > 0 ? book.reviewCount : book.reviews.length),
+      );
+  int get followerCount => followers ?? followerIds.length;
+  double get rating {
+    if (ratingCount > 0) return ratingAverage;
+    final rated = books.where((book) => book.rating > 0).toList();
+    return rated.isEmpty
+        ? 0
+        : rated.fold(0.0, (total, book) => total + book.rating) / rated.length;
+  }
 }
 
 @immutable
@@ -184,8 +228,12 @@ class WriterBook {
     this.rating = 0.0,
     this.reviews = const [],
     this.imagePath,
+    this.id,
+    this.reviewCount = 0,
   });
 
+  final String? id;
+  final int reviewCount;
   final String title;
   final double rating;
   final List<WriterBookReview> reviews;
@@ -739,6 +787,16 @@ class _WriterProfileScreenState extends State<WriterProfileScreen> {
             ],
           ),
         ),
+
+        if (_profile.accountId.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          FollowBar(
+            uid: _profile.accountId,
+            initialFollowing: editable ? null : _profile.isFollowing,
+            initialFollowers: editable ? null : _profile.followers,
+            initialFollowingCount: editable ? null : _profile.following,
+          ),
+        ],
 
         // Action Buttons Row for non-editable profile (Message button)
         if (!editable) ...[
@@ -1393,6 +1451,11 @@ class _ProfileEditDialogState extends State<_ProfileEditDialog> {
                           books: widget.profile.books,
                           publicBookCount: widget.profile.publicBookCount,
                           followerIds: widget.profile.followerIds,
+                          followers: widget.profile.followers,
+                          following: widget.profile.following,
+                          isFollowing: widget.profile.isFollowing,
+                          ratingAverage: widget.profile.ratingAverage,
+                          ratingCount: widget.profile.ratingCount,
                           publishers: _publishers.text
                               .split(',')
                               .map((name) => name.trim())

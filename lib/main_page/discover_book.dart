@@ -12,6 +12,8 @@ class DiscoverBook {
     this.goodreadsLink,
     this.imageUrl,
     this.creatorUid,
+    this.reviewCount = 0,
+    this.reviewable = false,
   });
 
   final String? id;
@@ -26,4 +28,8 @@ class DiscoverBook {
   final String? goodreadsLink;
   final String? imageUrl;
   final String? creatorUid;
+  final int reviewCount;
+
+  /// True for writers' published books, which readers can review.
+  final bool reviewable;
 }

@@ -12,6 +12,8 @@ import '../main_page/discover_book.dart';
 import '../main_page/novelly_bottom_navigation.dart';
 import '../main_page/writer_profile.dart';
 import '../services/content_api.dart';
+import '../services/social_api.dart';
+import '../social/social_widgets.dart';
 import '../publisher/publisher._directory.dart';
 import '../publisher/publisher_profile.dart';
 import '../theme/theme_controller.dart';
@@ -355,6 +357,21 @@ class _CoverArtistProfileScreenState extends State<CoverArtistProfileScreen> {
                               _metrics(compact),
                               const SizedBox(height: 18),
                               _actions(compact),
+                              if (profile.accountId.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                FollowBar(
+                                  uid: profile.accountId,
+                                  initialFollowing: _isOwnProfile
+                                      ? null
+                                      : profile.isFollowing,
+                                  initialFollowers: _isOwnProfile
+                                      ? null
+                                      : profile.followers,
+                                  initialFollowingCount: _isOwnProfile
+                                      ? null
+                                      : profile.following,
+                                ),
+                              ],
                               const SizedBox(height: 17),
                               _description(profile, compact),
                               const SizedBox(height: 17),
@@ -372,6 +389,16 @@ class _CoverArtistProfileScreenState extends State<CoverArtistProfileScreen> {
                               _sectionHeader('Publishers Worked With', compact),
                               const SizedBox(height: 10),
                               _publisherGallery(widget.publishers, compact),
+                              if (profile.accountId.isNotEmpty) ...[
+                                const SizedBox(height: 18),
+                                const Divider(color: _line, height: 1),
+                                const SizedBox(height: 16),
+                                ReviewsSection(
+                                  target: ReviewTarget.coverArtist,
+                                  targetId: profile.accountId,
+                                  title: 'Reviews',
+                                ),
+                              ],
                               const SizedBox(height: 12),
                             ],
                           ),
@@ -1014,6 +1041,11 @@ class _CoverArtistProfileEditDialogState
           isCoverArtist: profile.isCoverArtist,
           books: profile.books,
           followerIds: profile.followerIds,
+          followers: profile.followers,
+          following: profile.following,
+          isFollowing: profile.isFollowing,
+          ratingAverage: profile.ratingAverage,
+          ratingCount: profile.ratingCount,
           publishers: profile.publishers,
         ),
         _avatarPath,

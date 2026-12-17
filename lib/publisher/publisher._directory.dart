@@ -29,7 +29,9 @@ class PublisherEntry {
     final count = json['publishedBookCount'];
     return PublisherEntry(
       name: json['name'] is String ? json['name'] as String : 'Publisher',
-      rating: 0,
+      rating: json['ratingAverage'] is num
+          ? (json['ratingAverage'] as num).toDouble()
+          : 0,
       bookCount: count is int ? count : 0,
       accountId: json['uid'] is String ? json['uid'] as String : '',
       imagePath: publisherImage is String
