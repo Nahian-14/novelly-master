@@ -7,6 +7,7 @@ import '../chat/direct_chat.dart';
 import '../publisher/publisher_profile.dart';
 import '../theme/theme_controller.dart';
 import 'novelly_bottom_navigation.dart';
+import '../cover/commissions_screen.dart';
 import '../services/content_api.dart';
 import '../social/social_widgets.dart';
 import '../widgets/image_provider_for_path.dart';
@@ -795,6 +796,22 @@ class _WriterProfileScreenState extends State<WriterProfileScreen> {
             initialFollowing: editable ? null : _profile.isFollowing,
             initialFollowers: editable ? null : _profile.followers,
             initialFollowingCount: editable ? null : _profile.following,
+          ),
+        ],
+
+        if (editable && !_profile.isCoverArtist) ...[
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const CommissionsScreen(asClient: true),
+                ),
+              ),
+              icon: const Icon(Icons.palette_outlined, size: 16),
+              label: const Text('My cover art requests'),
+            ),
           ),
         ],
 

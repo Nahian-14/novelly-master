@@ -4,6 +4,13 @@ import 'package:novelly/main_page/discover.dart';
 import 'package:novelly/main_page/writer_profile.dart';
 import 'package:novelly/publisher/publisher_dashboard.dart';
 
+Future<List<AuthorSuggestion>> _fakeAuthorSearch(String query) async =>
+    const [
+      AuthorSuggestion(uid: 'u-nora', name: 'Nora Sen'),
+      AuthorSuggestion(uid: 'u-mina', name: 'Mina Rahman'),
+      AuthorSuggestion(uid: 'u-lina', name: 'Lina Ahmed'),
+    ].where((a) => a.name.toLowerCase().contains(query.toLowerCase())).toList();
+
 void main() {
   setUp(() {
     WriterProfileScreen.currentUser = const WriterProfile(
@@ -47,7 +54,9 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      const MaterialApp(home: PublisherDashboardScreen()),
+      const MaterialApp(
+        home: PublisherDashboardScreen(authorSearch: _fakeAuthorSearch),
+      ),
     );
 
     await tester.tap(find.byTooltip('Add book'));
@@ -95,7 +104,9 @@ void main() {
       isPublisher: true,
     );
     await tester.pumpWidget(
-      const MaterialApp(home: PublisherDashboardScreen()),
+      const MaterialApp(
+        home: PublisherDashboardScreen(authorSearch: _fakeAuthorSearch),
+      ),
     );
     await tester.tap(find.byTooltip('Add book'));
     await tester.pumpAndSettle();
@@ -184,7 +195,9 @@ void main() {
     );
 
     await tester.pumpWidget(
-      const MaterialApp(home: PublisherDashboardScreen()),
+      const MaterialApp(
+        home: PublisherDashboardScreen(authorSearch: _fakeAuthorSearch),
+      ),
     );
 
     await tester.ensureVisible(find.text('Add author'));
@@ -192,6 +205,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Profile details'), findsNothing);
     await tester.enterText(find.byType(TextField).last, 'Nora');
+    await tester.pump(const Duration(milliseconds: 350)); // search debounce
     await tester.pumpAndSettle();
     expect(
       find.descendant(of: find.byType(Dialog), matching: find.text('Nora Sen')),
@@ -204,7 +218,9 @@ void main() {
       ),
       findsNothing,
     );
-    await tester.tap(find.byTooltip('Add Nora Sen'));
+    await tester.tap(
+      find.descendant(of: find.byType(Dialog), matching: find.text('Nora Sen')),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Nora Sen'), findsAtLeastNWidgets(1));
@@ -214,12 +230,12 @@ void main() {
     await tester.ensureVisible(find.text('Add author'));
     await tester.tap(find.text('Add author'));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Already added'), findsOneWidget);
+    expect(find.byIcon(Icons.check), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Nora Sen').last);
-    await tester.tap(find.text('Nora Sen').last);
+    await tester.ensureVisible(find.byTooltip('Edit or remove'));
+    await tester.tap(find.byTooltip('Edit or remove'));
     await tester.pumpAndSettle();
     expect(find.text('No profile details added yet.'), findsOneWidget);
     await tester.tap(find.text('Edit profile'));
@@ -259,13 +275,15 @@ void main() {
     );
 
     await tester.pumpWidget(
-      const MaterialApp(home: PublisherDashboardScreen()),
+      const MaterialApp(
+        home: PublisherDashboardScreen(authorSearch: _fakeAuthorSearch),
+      ),
     );
     await tester.ensureVisible(find.text('Add author'));
     await tester.tap(find.text('Add author'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Search authors'), findsOneWidget);
+    expect(find.text('Type part of a writer’s name'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byType(Dialog),
@@ -304,7 +322,9 @@ void main() {
     );
 
     await tester.pumpWidget(
-      const MaterialApp(home: PublisherDashboardScreen()),
+      const MaterialApp(
+        home: PublisherDashboardScreen(authorSearch: _fakeAuthorSearch),
+      ),
     );
     await tester.tap(find.text('Profile').last);
     await tester.pumpAndSettle();
@@ -372,7 +392,9 @@ void main() {
     );
 
     await tester.pumpWidget(
-      const MaterialApp(home: PublisherDashboardScreen()),
+      const MaterialApp(
+        home: PublisherDashboardScreen(authorSearch: _fakeAuthorSearch),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -424,7 +446,9 @@ void main() {
     );
 
     await tester.pumpWidget(
-      const MaterialApp(home: PublisherDashboardScreen()),
+      const MaterialApp(
+        home: PublisherDashboardScreen(authorSearch: _fakeAuthorSearch),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -441,7 +465,9 @@ void main() {
       accountId: 'reader-dashboard-test',
     );
     await tester.pumpWidget(
-      const MaterialApp(home: PublisherDashboardScreen()),
+      const MaterialApp(
+        home: PublisherDashboardScreen(authorSearch: _fakeAuthorSearch),
+      ),
     );
 
     expect(find.text('Publisher access required'), findsOneWidget);

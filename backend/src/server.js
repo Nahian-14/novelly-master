@@ -49,6 +49,7 @@ async function start() {
     const messages = database.collection('messages');
     const reviews = database.collection('reviews');
     const follows = database.collection('follows');
+    const commissions = database.collection('commissions');
     await books.createIndex({ authorUid: 1, createdAt: -1 });
     await books.createIndex({ status: 1, createdAt: -1 });
     await coverDesigns.createIndex({ ownerUid: 1, createdAt: -1 });
@@ -62,6 +63,8 @@ async function start() {
     await reviews.createIndex({ reviewerUid: 1 });
     await follows.createIndex({ followeeUid: 1, createdAt: -1 });
     await follows.createIndex({ followerUid: 1, createdAt: -1 });
+    await commissions.createIndex({ artistUid: 1, createdAt: -1 });
+    await commissions.createIndex({ clientUid: 1, createdAt: -1 });
     const app = createApp({
       profiles,
       books,
@@ -72,6 +75,7 @@ async function start() {
       messages,
       reviews,
       follows,
+      commissions,
       verifyIdToken: (token) => getAuth().verifyIdToken(token),
       corsOrigins: (process.env.CORS_ORIGINS ?? '')
         .split(',')

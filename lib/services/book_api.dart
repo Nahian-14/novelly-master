@@ -185,6 +185,26 @@ class BookApi {
     return RemoteBook.fromJson(body);
   }
 
+  Future<void> deleteBook(String id) async {
+    final response = await _client
+        .delete(
+          _uri('/api/books/${Uri.encodeComponent(id)}'),
+          headers: await _headers(),
+        )
+        .timeout(const Duration(seconds: 45));
+    if (response.statusCode == 204 || response.statusCode == 200) return;
+    var message = 'Could not delete the book (HTTP ${response.statusCode}).';
+    try {
+      final body = jsonDecode(response.body);
+      if (body is Map<String, dynamic> && body['error'] is String) {
+        message = body['error'] as String;
+      }
+    } on FormatException {
+      // keep the generic message
+    }
+    throw BookApiException(message);
+  }
+
   Future<List<RemoteBook>> _fetchList(String path) async {
     final response = await _client
         .get(_uri(path), headers: await _headers())

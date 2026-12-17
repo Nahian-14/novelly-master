@@ -198,10 +198,12 @@ void main() {
     expect(find.text('My Covers'), findsOneWidget);
     await tester.drag(find.byType(ListView), const Offset(0, -400));
     await tester.pumpAndSettle();
-    expect(find.text('Publishers Worked With'), findsOneWidget);
+    expect(find.text('Worked With'), findsOneWidget);
     expect(find.text('No covers yet'), findsOneWidget);
-    expect(find.text('No publishers yet'), findsOneWidget);
-
+    expect(
+      find.text('Completed clients appear here'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('cover artist can cancel or confirm logging out', (tester) async {

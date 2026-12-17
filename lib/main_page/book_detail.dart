@@ -6,6 +6,7 @@ import '../reader/sample_reader.dart';
 import '../services/book_api.dart';
 import '../services/content_api.dart';
 import '../services/social_api.dart';
+import '../social/open_profile.dart';
 import '../social/social_widgets.dart';
 import '../theme/theme_controller.dart';
 import 'writer_profile.dart';
@@ -87,6 +88,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   bool _sortByRating = false;
   bool _publishing = false;
   late bool _isPublished;
+  String? _publisherUid;
   double? _liveRating;
   int? _liveCount;
 
@@ -99,6 +101,31 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   void initState() {
     super.initState();
     _isPublished = widget.book.isPublished;
+    _resolvePublisher();
+  }
+
+  /// If the publication name matches a registered publisher, link to them.
+  Future<void> _resolvePublisher() async {
+    final name = widget.book.publication?.trim() ?? '';
+    if (name.isEmpty) return;
+    try {
+      final result = await ContentApi().get(
+        '/api/profiles?role=Publisher&q=${Uri.encodeQueryComponent(name)}',
+      );
+      if (result is! List) return;
+      for (final item in result.whereType<Map<String, dynamic>>()) {
+        final itemName = item['name'];
+        final uid = item['uid'];
+        if (itemName is String &&
+            uid is String &&
+            itemName.trim().toLowerCase() == name.toLowerCase()) {
+          if (mounted) setState(() => _publisherUid = uid);
+          return;
+        }
+      }
+    } catch (_) {
+      // The publication simply stays plain text.
+    }
   }
 
   Future<void> _publishBook() async {
@@ -596,15 +623,46 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                   ),
                 ),
                 Expanded(
-                  child: Text(
-                    entry.value,
-                    style: TextStyle(
-                      color: theme.isDark
-                          ? Colors.white70
-                          : const Color(0xFF55595C),
-                      fontSize: 13,
-                    ),
-                  ),
+                  child: entry.key == 'Publication' && _publisherUid != null
+                      ? InkWell(
+                          onTap: () =>
+                              openProfileByUid(context, _publisherUid!),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  entry.value,
+                                  style: TextStyle(
+                                    color: theme.isDark
+                                        ? theme.accentGold
+                                        : _boiMelaGreen,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    decoration: TextDecoration.underline,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.open_in_new_rounded,
+                                size: 14,
+                                color: theme.isDark
+                                    ? theme.accentGold
+                                    : _boiMelaGreen,
+                              ),
+                            ],
+                          ),
+                        )
+                      : Text(
+                          entry.value,
+                          style: TextStyle(
+                            color: theme.isDark
+                                ? Colors.white70
+                                : const Color(0xFF55595C),
+                            fontSize: 13,
+                          ),
+                        ),
                 ),
               ],
             ),
@@ -792,7 +850,7 @@ class _BookCover extends StatelessWidget {
               image: imageBytes != null
                   ? MemoryImage(imageBytes!)
                   : imageProviderForPath(imagePath!),
-              fit: BoxFit.cover,
+              fit: BoxFit.contain,
               width: width,
               height: height,
               errorBuilder: (context, error, stackTrace) => _fallbackCover(),

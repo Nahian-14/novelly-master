@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../services/commission_api.dart';
+
 class CoverCommissionModal extends StatefulWidget {
   const CoverCommissionModal({
     super.key,
@@ -16,6 +18,7 @@ class CoverCommissionModal extends StatefulWidget {
 
 class _CoverCommissionModalState extends State<CoverCommissionModal> {
   int _currentStep = 0;
+  bool _submitting = false;
   bool _isCustomArt = true;
   String _formatOption = 'E-book & Print Jacket';
   String _deliverySpeed = 'Standard (5 Days)';
@@ -168,13 +171,15 @@ class _CoverCommissionModalState extends State<CoverCommissionModal> {
                   Expanded(
                     flex: 2,
                     child: ElevatedButton(
-                      onPressed: () {
-                        if (_currentStep < 3) {
-                          setState(() => _currentStep++);
-                        } else {
-                          _submitCommission();
-                        }
-                      },
+                      onPressed: _submitting
+                          ? null
+                          : () {
+                              if (_currentStep < 3) {
+                                setState(() => _currentStep++);
+                              } else {
+                                _submitCommission();
+                              }
+                            },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: primaryInk,
                         foregroundColor: Colors.white,
@@ -400,15 +405,49 @@ class _CoverCommissionModalState extends State<CoverCommissionModal> {
     );
   }
 
-  void _submitCommission() {
-    Navigator.pop(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Commission request submitted to ${widget.artistName}! Total: ৳$_calculatedPrice',
+  Future<void> _submitCommission() async {
+    final title = _titleController.text.trim();
+    final messenger = ScaffoldMessenger.of(context);
+    if (title.isEmpty) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Please enter the book title first.')),
+      );
+      return;
+    }
+    if (widget.artistAccountId.isEmpty) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('This artist has no account yet, so they cannot receive requests.'),
         ),
-        backgroundColor: const Color(0xFF173B43),
-      ),
-    );
+      );
+      return;
+    }
+    setState(() => _submitting = true);
+    try {
+      await CommissionApi().create(
+        artistUid: widget.artistAccountId,
+        title: title,
+        concept: _conceptController.text.trim(),
+        isCustomArt: _isCustomArt,
+        format: _formatOption,
+        deliverySpeed: _deliverySpeed,
+      );
+      if (!mounted) return;
+      Navigator.pop(context);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Request sent to ${widget.artistName}! Estimated total: ৳$_calculatedPrice',
+          ),
+          backgroundColor: const Color(0xFF173B43),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      messenger.showSnackBar(
+        SnackBar(content: Text('Could not send the request: $error')),
+      );
+    }
   }
 }

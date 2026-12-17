@@ -117,6 +117,46 @@ class _MyBookScreenState extends State<MyBookScreen> {
     return filtered;
   }
 
+  Future<void> _deleteBook(_MyBook book) async {
+    final id = book.id;
+    if (id == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete this book?'),
+        content: Text(
+          '“${book.title}” will be removed permanently'
+          '${book.status == 'published' ? ', along with its reviews' : ''}. '
+          'This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await _bookApi.deleteBook(id);
+      if (!mounted) return;
+      setState(() => _books.removeWhere((item) => item.id == id));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Book deleted.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not delete the book: $error')),
+      );
+    }
+  }
+
   Future<void> _openBook(_MyBook book) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -665,7 +705,7 @@ class _MyBookScreenState extends State<MyBookScreen> {
                       image: book.imageBytes != null
                           ? MemoryImage(book.imageBytes!)
                           : imageProviderForPath(book.imagePath!),
-                      fit: BoxFit.cover,
+                      fit: BoxFit.contain,
                     )
                   : _coverTilePlaceholder(),
             ),
@@ -772,7 +812,7 @@ class _MyBookScreenState extends State<MyBookScreen> {
                       image: book.imageBytes != null
                           ? MemoryImage(book.imageBytes!)
                           : imageProviderForPath(book.imagePath!),
-                      fit: BoxFit.cover,
+                      fit: BoxFit.contain,
                     )
                   : _coverTilePlaceholder(),
             ),
@@ -860,6 +900,26 @@ class _MyBookScreenState extends State<MyBookScreen> {
                 ],
               ),
             ),
+            if (book.id != null)
+              PopupMenuButton<String>(
+                tooltip: 'More',
+                icon: Icon(Icons.more_vert_rounded, color: theme.mutedColor),
+                onSelected: (value) {
+                  if (value == 'delete') _deleteBook(book);
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: Row(
+                      children: [
+                        Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                        SizedBox(width: 8),
+                        Text('Delete book'),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             Padding(
               padding: const EdgeInsets.only(left: 6),
               child: Container(

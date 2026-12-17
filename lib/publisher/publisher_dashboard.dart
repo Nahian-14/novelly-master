@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -7,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../main_page/novelly_bottom_navigation.dart';
 import '../main_page/writer_profile.dart';
 import '../services/content_api.dart';
+import '../social/open_profile.dart';
 import '../widgets/image_provider_for_path.dart';
 
 const Color _ink = Color(0xFF173B43);
@@ -56,11 +58,15 @@ class PublisherAuthorRecord {
     required this.id,
     required this.name,
     required this.about,
+    this.uid,
   });
 
   final String id;
   final String name;
   final String about;
+
+  /// Account id when this author is a registered Novelly user (opens their profile).
+  final String? uid;
 }
 
 enum ManuscriptDealStage { submitted, underReview, contractOffered, inPrint }
@@ -126,8 +132,45 @@ class PublisherWorkspaceStore {
   String createDealId() => 'deal-${_nextRecordId++}';
 }
 
+/// A registered writer returned by the author search.
+class AuthorSuggestion {
+  const AuthorSuggestion({required this.uid, required this.name, this.imageUrl});
+  final String uid;
+  final String name;
+  final String? imageUrl;
+}
+
+typedef AuthorSearch = Future<List<AuthorSuggestion>> Function(String query);
+
+/// Searches registered writers on the backend (partial names match).
+Future<List<AuthorSuggestion>> searchRegisteredWriters(String query) async {
+  final path = query.isEmpty
+      ? '/api/profiles?role=Writer'
+      : '/api/profiles?role=Writer&q=${Uri.encodeQueryComponent(query)}';
+  final result = await ContentApi().get(path);
+  if (result is! List) {
+    throw const ContentApiException('The backend returned an invalid response.');
+  }
+  return result
+      .whereType<Map<String, dynamic>>()
+      .where((item) => item['uid'] is String && item['name'] is String)
+      .map(
+        (item) => AuthorSuggestion(
+          uid: item['uid'] as String,
+          name: item['name'] as String,
+          imageUrl: item['profileImageUrl'] is String
+              ? item['profileImageUrl'] as String
+              : null,
+        ),
+      )
+      .toList();
+}
+
 class PublisherDashboardScreen extends StatefulWidget {
-  const PublisherDashboardScreen({super.key});
+  const PublisherDashboardScreen({super.key, this.authorSearch});
+
+  /// Overridable so tests can search without a backend.
+  final AuthorSearch? authorSearch;
 
   @override
   State<PublisherDashboardScreen> createState() =>
@@ -314,6 +357,9 @@ class _PublisherDashboardScreenState extends State<PublisherDashboardScreen> {
               id: author['id'] is String ? author['id'] as String : '',
               name: author['name'] is String ? author['name'] as String : '',
               about: author['about'] is String ? author['about'] as String : '',
+              uid: author['uid'] is String && (author['uid'] as String).isNotEmpty
+                  ? author['uid'] as String
+                  : null,
             ),
           )
           .toList();
@@ -372,6 +418,7 @@ class _PublisherDashboardScreenState extends State<PublisherDashboardScreen> {
                   'id': author.id,
                   'name': author.name,
                   'about': author.about,
+                  if (author.uid != null) 'uid': author.uid,
                 },
               )
               .toList(),
@@ -491,16 +538,19 @@ class _PublisherDashboardScreenState extends State<PublisherDashboardScreen> {
   }
 
   Future<void> _addAuthor() async {
-    final authorName = await showDialog<String>(
+    final pick = await showDialog<_AuthorPick>(
       context: context,
       builder: (_) => _PublisherAuthorSearchDialog(
-        authorNames: PublisherWorkspaceStore.authorDirectory,
-        alreadyAdded: _workspace.authors.map((author) => author.name),
+        search: widget.authorSearch ?? searchRegisteredWriters,
+        addedNames: _workspace.authors.map((author) => author.name),
+        addedUids: _workspace.authors.map((author) => author.uid ?? ''),
       ),
     );
-    if (authorName == null || !mounted) return;
+    if (pick == null || !mounted) return;
     final alreadyAdded = _workspace.authors.any(
-      (author) => author.name.trim().toLowerCase() == authorName.toLowerCase(),
+      (author) =>
+          (pick.uid != null && author.uid == pick.uid) ||
+          author.name.trim().toLowerCase() == pick.name.toLowerCase(),
     );
     if (alreadyAdded) return;
     setState(() {
@@ -508,8 +558,9 @@ class _PublisherDashboardScreenState extends State<PublisherDashboardScreen> {
         0,
         PublisherAuthorRecord(
           id: _workspace.createAuthorId(),
-          name: authorName,
+          name: pick.name,
           about: '',
+          uid: pick.uid,
         ),
       );
     });
@@ -529,6 +580,7 @@ class _PublisherDashboardScreenState extends State<PublisherDashboardScreen> {
         id: author.id,
         name: updated.name,
         about: updated.about,
+        uid: author.uid,
       );
     });
     await _persistPrivateWorkspace();
@@ -1228,7 +1280,10 @@ class _PublisherDashboardScreenState extends State<PublisherDashboardScreen> {
         return _PublisherAuthorCard(
           author: author,
           bookCount: bookCount,
-          onOpen: () => _showAuthorProfile(author),
+          onOpen: () => author.uid != null
+              ? openProfileByUid(context, author.uid!)
+              : _showAuthorProfile(author),
+          onManage: () => _showAuthorProfile(author),
         );
       },
     );
@@ -1331,11 +1386,13 @@ class _PublisherAuthorCard extends StatelessWidget {
     required this.author,
     required this.bookCount,
     required this.onOpen,
+    required this.onManage,
   });
 
   final PublisherAuthorRecord author;
   final int bookCount;
   final VoidCallback onOpen;
+  final VoidCallback onManage;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -1343,13 +1400,25 @@ class _PublisherAuthorCard extends StatelessWidget {
     borderRadius: BorderRadius.circular(17),
     child: InkWell(
       onTap: onOpen,
+      onLongPress: onManage,
       borderRadius: BorderRadius.circular(17),
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(17),
           border: Border.all(color: _line),
         ),
-        child: Padding(
+        child: Stack(children: [
+          Positioned(
+            top: 0,
+            right: 0,
+            child: IconButton(
+              tooltip: 'Edit or remove',
+              visualDensity: VisualDensity.compact,
+              onPressed: onManage,
+              icon: const Icon(Icons.more_horiz, color: _muted, size: 20),
+            ),
+          ),
+          Padding(
           padding: const EdgeInsets.fromLTRB(13, 12, 13, 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1393,9 +1462,18 @@ class _PublisherAuthorCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if (author.uid != null)
+                const Padding(
+                  padding: EdgeInsets.only(top: 3),
+                  child: Text(
+                    'On Novelly · tap to view',
+                    style: TextStyle(color: _gold, fontSize: 11),
+                  ),
+                ),
             ],
           ),
         ),
+        ]),
       ),
     ),
   );
@@ -1558,14 +1636,24 @@ class _PublisherAuthorDialogState extends State<_PublisherAuthorDialog> {
   );
 }
 
+class _AuthorPick {
+  const _AuthorPick(this.name, [this.uid]);
+  final String name;
+  final String? uid;
+}
+
+/// Finds registered writers as you type (partial names match), with a
+/// fallback to add a plain name for someone who isn't on Novelly yet.
 class _PublisherAuthorSearchDialog extends StatefulWidget {
   const _PublisherAuthorSearchDialog({
-    required this.authorNames,
-    required this.alreadyAdded,
+    required this.search,
+    required this.addedNames,
+    required this.addedUids,
   });
 
-  final List<String> authorNames;
-  final Iterable<String> alreadyAdded;
+  final AuthorSearch search;
+  final Iterable<String> addedNames;
+  final Iterable<String> addedUids;
 
   @override
   State<_PublisherAuthorSearchDialog> createState() =>
@@ -1575,22 +1663,64 @@ class _PublisherAuthorSearchDialog extends StatefulWidget {
 class _PublisherAuthorSearchDialogState
     extends State<_PublisherAuthorSearchDialog> {
   final _search = TextEditingController();
+  Timer? _debounce;
+  int _requestId = 0;
+  List<AuthorSuggestion> _matches = const [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _runSearch();
+  }
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _search.dispose();
     super.dispose();
   }
 
+  void _onChanged(String _) {
+    setState(() {});
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 300), _runSearch);
+  }
+
+  Future<void> _runSearch() async {
+    final id = ++_requestId;
+    final query = _search.text.trim();
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final found = await widget.search(query);
+      if (!mounted || id != _requestId) return;
+      setState(() {
+        _matches = found;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted || id != _requestId) return;
+      setState(() {
+        _error = '$error';
+        _loading = false;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final query = _search.text.trim().toLowerCase();
-    final addedNames = widget.alreadyAdded
+    final query = _search.text.trim();
+    final addedNames = widget.addedNames
         .map((name) => name.trim().toLowerCase())
         .toSet();
-    final matches = widget.authorNames
-        .where((name) => name.toLowerCase().contains(query))
-        .toList();
+    final addedUids = widget.addedUids.toSet();
+    final canAddPlain = query.isNotEmpty &&
+        !_matches.any((m) => m.name.toLowerCase() == query.toLowerCase()) &&
+        !addedNames.contains(query.toLowerCase());
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -1602,13 +1732,6 @@ class _PublisherAuthorSearchDialogState
             color: const Color(0xFFFFFCF7),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: const Color(0xFFE8CDA6)),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x1472552D),
-                blurRadius: 18,
-                offset: Offset(0, 7),
-              ),
-            ],
           ),
           padding: const EdgeInsets.fromLTRB(19, 12, 19, 12),
           child: Column(
@@ -1617,21 +1740,6 @@ class _PublisherAuthorSearchDialogState
             children: [
               Row(
                 children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: const Color(0xFFFFF8EA),
-                      border: Border.all(color: const Color(0xFFE8CDA6)),
-                    ),
-                    child: const Icon(
-                      Icons.person_outline,
-                      color: _gold,
-                      size: 21,
-                    ),
-                  ),
-                  const SizedBox(width: 18),
                   const Expanded(
                     child: Text(
                       'Add author',
@@ -1645,42 +1753,21 @@ class _PublisherAuthorSearchDialogState
                   ),
                   IconButton(
                     tooltip: 'Close',
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints.tightFor(
-                      width: 30,
-                      height: 30,
-                    ),
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close, color: _gold, size: 20),
                   ),
                 ],
               ),
-              const SizedBox(height: 13),
-              const Text(
-                'Author name',
-                style: TextStyle(
-                  color: _ink,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               TextField(
                 controller: _search,
-                onChanged: (_) => setState(() {}),
+                onChanged: _onChanged,
+                autofocus: true,
                 textCapitalization: TextCapitalization.words,
                 decoration: InputDecoration(
                   isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 11,
-                    vertical: 11,
-                  ),
                   prefixIcon: const Icon(Icons.search, color: _gold, size: 19),
-                  prefixIconConstraints: const BoxConstraints(
-                    minWidth: 38,
-                    minHeight: 36,
-                  ),
-                  hintText: 'Search authors',
+                  hintText: 'Type part of a writer’s name',
                   hintStyle: const TextStyle(color: _muted, fontSize: 12),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(7),
@@ -1693,56 +1780,56 @@ class _PublisherAuthorSearchDialogState
                 ),
               ),
               const SizedBox(height: 10),
+              if (_loading) const LinearProgressIndicator(minHeight: 2),
               Flexible(
-                child: matches.isEmpty
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Text(
-                            query.isEmpty
-                                ? 'No authors found in published books yet.'
-                                : 'No authors found.',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(color: _muted, fontSize: 13),
-                          ),
-                        ),
-                      )
-                    : ListView.separated(
+                child: ListView(
                         shrinkWrap: true,
-                        itemCount: matches.length,
-                        separatorBuilder: (_, _) =>
-                            const Divider(height: 1, color: _line),
-                        itemBuilder: (context, index) {
-                          final name = matches[index];
-                          final isAdded = addedNames.contains(
-                            name.toLowerCase(),
-                          );
-                          return ListTile(
-                            dense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 2,
-                            ),
-                            leading: const Icon(
-                              Icons.person_outline,
-                              color: _gold,
-                              size: 20,
-                            ),
-                            title: Text(
-                              name,
-                              style: const TextStyle(color: _ink, fontSize: 13),
-                            ),
-                            trailing: IconButton(
-                              tooltip: isAdded ? 'Already added' : 'Add $name',
-                              onPressed: isAdded
-                                  ? null
-                                  : () => Navigator.of(context).pop(name),
-                              icon: Icon(
-                                isAdded ? Icons.check : Icons.add,
-                                color: isAdded ? _muted : _gold,
+                        children: [
+                          if (_error != null)
+                            Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Text(
+                                'Could not search registered writers: $_error',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: _muted, fontSize: 12),
                               ),
                             ),
-                          );
-                        },
+                          if (!_loading && _error == null && _matches.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Text(
+                                query.isEmpty
+                                    ? 'No writers have registered yet.'
+                                    : 'No registered writer matches “$query”.',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: _muted,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          for (final match in _matches)
+                            _matchTile(match, addedUids, addedNames),
+                          if (canAddPlain)
+                            ListTile(
+                              dense: true,
+                              leading: const Icon(
+                                Icons.person_add_alt_1_outlined,
+                                color: _muted,
+                                size: 20,
+                              ),
+                              title: Text(
+                                'Add “$query” without a profile',
+                                style: const TextStyle(color: _ink, fontSize: 13),
+                              ),
+                              subtitle: const Text(
+                                'Not on Novelly yet, so it won’t be clickable.',
+                                style: TextStyle(fontSize: 11),
+                              ),
+                              onTap: () =>
+                                  Navigator.of(context).pop(_AuthorPick(query)),
+                            ),
+                        ],
                       ),
               ),
               const Divider(height: 1, color: _line),
@@ -1758,6 +1845,39 @@ class _PublisherAuthorSearchDialogState
           ),
         ),
       ),
+    );
+  }
+
+  Widget _matchTile(
+    AuthorSuggestion match,
+    Set<String> addedUids,
+    Set<String> addedNames,
+  ) {
+    final isAdded =
+        addedUids.contains(match.uid) ||
+        addedNames.contains(match.name.toLowerCase());
+    final image = match.imageUrl;
+    return ListTile(
+      dense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 2),
+      leading: CircleAvatar(
+        radius: 17,
+        backgroundColor: const Color(0xFFFAF1E6),
+        backgroundImage: image == null || image.isEmpty
+            ? null
+            : imageProviderForPath(image),
+        child: image == null || image.isEmpty
+            ? const Icon(Icons.person_outline, color: _gold, size: 19)
+            : null,
+      ),
+      title: Text(match.name, style: const TextStyle(color: _ink, fontSize: 14)),
+      trailing: Icon(
+        isAdded ? Icons.check : Icons.add,
+        color: isAdded ? _muted : _gold,
+      ),
+      onTap: isAdded
+          ? null
+          : () => Navigator.of(context).pop(_AuthorPick(match.name, match.uid)),
     );
   }
 }

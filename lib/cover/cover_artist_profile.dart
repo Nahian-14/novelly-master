@@ -13,10 +13,12 @@ import '../main_page/novelly_bottom_navigation.dart';
 import '../main_page/writer_profile.dart';
 import '../services/content_api.dart';
 import '../services/social_api.dart';
+import '../social/open_profile.dart';
 import '../social/social_widgets.dart';
 import '../publisher/publisher._directory.dart';
 import '../publisher/publisher_profile.dart';
 import '../theme/theme_controller.dart';
+import 'commissions_screen.dart';
 import 'cover_commission_modal.dart';
 import 'cover_design.dart';
 import 'my_designs.dart';
@@ -59,6 +61,7 @@ class _CoverArtistProfileScreenState extends State<CoverArtistProfileScreen> {
   bool _descriptionExpanded = false;
   List<CoverDesign> _loadedPublicCovers = const [];
   WriterProfile? _loadedPublicProfile;
+  List<_WorkedWith> _workedWith = const [];
 
   bool get _isOwnProfile =>
       widget.isCurrentUser &&
@@ -91,12 +94,36 @@ class _CoverArtistProfileScreenState extends State<CoverArtistProfileScreen> {
         ? WriterProfileScreen.currentAvatarPath ??
               WriterProfileScreen.currentUser.profileImagePath
         : widget.profile?.profileImagePath;
+    final workedWithUid = _isOwnProfile
+        ? WriterProfileScreen.currentUser.accountId
+        : widget.profile?.accountId ?? '';
+    if (workedWithUid.isNotEmpty) _loadWorkedWith(workedWithUid);
     if (_isOwnProfile) {
       _loadOwnProfile();
       _loadOwnCovers();
     } else if (widget.profile?.accountId.isNotEmpty ?? false) {
       _loadPublicProfile(widget.profile!.accountId);
       _loadPublicCovers(widget.profile!.accountId);
+    }
+  }
+
+  /// Clients whose commissions this artist has marked as completed.
+  Future<void> _loadWorkedWith(String uid) async {
+    try {
+      final result = await ContentApi().get(
+        '/api/profiles/${Uri.encodeComponent(uid)}',
+      );
+      if (result is! Map<String, dynamic> || !mounted) return;
+      final list = result['workedWith'];
+      if (list is! List) return;
+      setState(() {
+        _workedWith = list
+            .whereType<Map<String, dynamic>>()
+            .map(_WorkedWith.fromJson)
+            .toList();
+      });
+    } catch (_) {
+      // The section just stays empty if this can't be loaded.
     }
   }
 
@@ -386,9 +413,9 @@ class _CoverArtistProfileScreenState extends State<CoverArtistProfileScreen> {
                               const SizedBox(height: 18),
                               const Divider(color: _line, height: 1),
                               const SizedBox(height: 16),
-                              _sectionHeader('Publishers Worked With', compact),
+                              _sectionHeader('Worked With', compact),
                               const SizedBox(height: 10),
-                              _publisherGallery(widget.publishers, compact),
+                              _workedWithGallery(compact),
                               if (profile.accountId.isNotEmpty) ...[
                                 const SizedBox(height: 18),
                                 const Divider(color: _line, height: 1),
@@ -688,18 +715,48 @@ class _CoverArtistProfileScreenState extends State<CoverArtistProfileScreen> {
     children: [
       Expanded(
         child: _isOwnProfile
-            ? OutlinedButton.icon(
-                onPressed: _editProfile,
-                icon: const Icon(Icons.edit_outlined, size: 18),
-                label: const Text('Edit Profile'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: _ink,
-                  side: const BorderSide(color: _line),
-                  padding: EdgeInsets.symmetric(vertical: compact ? 12 : 15),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(9),
+            ? Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _editProfile,
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: const Text('Edit Profile'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _ink,
+                        side: const BorderSide(color: _line),
+                        padding: EdgeInsets.symmetric(
+                          vertical: compact ? 12 : 15,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const CommissionsScreen(),
+                        ),
+                      ),
+                      icon: const Icon(Icons.assignment_outlined, size: 18),
+                      label: const Text('Commissions'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _gold,
+                        foregroundColor: Colors.white,
+                        padding: EdgeInsets.symmetric(
+                          vertical: compact ? 12 : 15,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               )
             : Row(
                 children: [
@@ -883,51 +940,105 @@ class _CoverArtistProfileScreenState extends State<CoverArtistProfileScreen> {
     );
   }
 
-  Widget _publisherGallery(List<PublisherEntry> publishers, bool compact) {
-    if (publishers.isEmpty) {
+  /// Authors and publishers with a completed commission; tap to open them.
+  Widget _workedWithGallery(bool compact) {
+    if (_workedWith.isEmpty) {
       return _emptySection(
-        'No publishers yet',
-        Icons.apartment_outlined,
+        _isOwnProfile
+            ? 'Completed clients appear here'
+            : 'No completed commissions yet',
+        Icons.handshake_outlined,
         compact,
       );
     }
     return SizedBox(
-      height: compact ? 84 : 106,
+      height: compact ? 96 : 118,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: publishers.length,
+        itemCount: _workedWith.length,
         separatorBuilder: (context, index) => const SizedBox(width: 10),
-        itemBuilder: (context, index) => Container(
-          width: compact ? 82 : 110,
-          decoration: BoxDecoration(
-            color: _card.withValues(alpha: .7),
-            border: Border.all(color: _line),
+        itemBuilder: (context, index) {
+          final client = _workedWith[index];
+          final image = client.imageUrl;
+          return InkWell(
             borderRadius: BorderRadius.circular(10),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.apartment_outlined,
-                color: const Color(0xFFC9BDA8),
-                size: compact ? 29 : 37,
+            onTap: () => openProfileByUid(context, client.uid),
+            child: Container(
+              width: compact ? 90 : 116,
+              decoration: BoxDecoration(
+                color: _card.withValues(alpha: .7),
+                border: Border.all(color: _line),
+                borderRadius: BorderRadius.circular(10),
               ),
-              const SizedBox(height: 5),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-                child: Text(
-                  publishers[index].name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: _ink, fontSize: compact ? 10 : 12),
-                ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  CircleAvatar(
+                    radius: compact ? 18 : 23,
+                    backgroundColor: const Color(0xFFF1E8D8),
+                    backgroundImage: image == null || image.isEmpty
+                        ? null
+                        : imageProviderForPath(image),
+                    child: image == null || image.isEmpty
+                        ? Icon(
+                            client.role == 'Publisher'
+                                ? Icons.apartment_outlined
+                                : Icons.person_outline,
+                            color: const Color(0xFFC9BDA8),
+                          )
+                        : null,
+                  ),
+                  const SizedBox(height: 5),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    child: Text(
+                      client.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: _ink,
+                        fontSize: compact ? 10.5 : 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    client.role,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: _muted, fontSize: compact ? 9 : 10.5),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
+}
+
+class _WorkedWith {
+  const _WorkedWith({
+    required this.uid,
+    required this.name,
+    required this.role,
+    this.imageUrl,
+  });
+
+  factory _WorkedWith.fromJson(Map<String, dynamic> json) => _WorkedWith(
+    uid: json['uid'] is String ? json['uid'] as String : '',
+    name: json['name'] is String ? json['name'] as String : 'Client',
+    role: json['role'] is String ? json['role'] as String : '',
+    imageUrl: json['profileImageUrl'] is String
+        ? json['profileImageUrl'] as String
+        : null,
+  );
+
+  final String uid;
+  final String name;
+  final String role;
+  final String? imageUrl;
 }
 
 class _CoverArtistEditResult {

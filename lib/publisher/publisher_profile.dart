@@ -7,6 +7,7 @@ import '../auth/auth_service.dart';
 import '../chat/direct_chat.dart';
 import '../main_page/novelly_bottom_navigation.dart';
 import '../main_page/writer_profile.dart';
+import '../cover/commissions_screen.dart';
 import '../services/content_api.dart';
 import '../services/social_api.dart';
 import '../social/social_widgets.dart';
@@ -534,6 +535,18 @@ class _PublisherProfileScreenState extends State<PublisherProfileScreen> {
         if (_profile.accountId.isNotEmpty) ...[
           const SizedBox(height: 4),
           FollowBar(uid: _profile.accountId, showButton: !editable),
+        ],
+        if (editable) ...[
+          const SizedBox(height: 6),
+          OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const CommissionsScreen(asClient: true),
+                ),
+              ),
+              icon: const Icon(Icons.palette_outlined, size: 16),
+              label: const Text('My cover art requests'),
+            ),
         ],
       ],
     );

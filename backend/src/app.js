@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import cors from 'cors';
 import express from 'express';
 
+import { registerCommissionRoutes } from './commissions.js';
 import { registerSocialRoutes } from './social.js';
 
 const localhostOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
@@ -198,6 +199,7 @@ export function createApp({
   messages,
   reviews,
   follows,
+  commissions,
   verifyIdToken,
   corsOrigins = [],
   allowLocalhostOrigins = true,
@@ -281,6 +283,10 @@ export function createApp({
         follows,
         serializeBook: (book) => contentResponse(book, 'books'),
       })
+    : null;
+
+  const commissionTools = commissions
+    ? registerCommissionRoutes(app, { profiles, commissions })
     : null;
 
   app.get('/api/profile', async (request, response) => {
@@ -416,12 +422,13 @@ export function createApp({
         : role === 'Writer'
           ? { role: { $in: ['Writer', 'Writer and Publisher'] } }
           : {};
+    const normalizedQuery = query.toLowerCase();
+    // When searching, look through more profiles so older accounts still match.
     const profilesFound = await profiles
       .find(roleQuery)
       .sort({ updatedAt: -1 })
-      .limit(100)
+      .limit(normalizedQuery ? 1000 : 100)
       .toArray();
-    const normalizedQuery = query.toLowerCase();
     const followed = social
       ? await social.followedAmong(
           request.auth.uid,
@@ -469,12 +476,21 @@ export function createApp({
     const followed = social
       ? await social.followedAmong(request.auth.uid, [uid])
       : new Set();
+    const artistWork = commissionTools && profile.role === 'Cover Artist'
+      ? await commissionTools.workedWith(uid)
+      : null;
     return response.json({
       ...publicProfile(profile),
       profileImageUrl: profile.profileImageData
         ? `/public/media/profiles/${profile.uid}`
         : null,
       ...(social ? { isFollowing: followed.has(uid) } : {}),
+      ...(artistWork
+        ? {
+            completedCommissions: artistWork.completedCount,
+            workedWith: artistWork.clients,
+          }
+        : {}),
       publishedBookCount: writerBooks.length,
       books: writerBooks.map((book) => ({
         id: book._id,

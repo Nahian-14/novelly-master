@@ -983,10 +983,15 @@ class _BookCoverTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final path = imagePath;
     if (path != null && path.isNotEmpty) {
-      return Image(
-        image: imageProviderForPath(path),
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _placeholder(),
+      // contain: always show the whole cover, never crop it.
+      return ColoredBox(
+        color: const Color(0xFFEFE9DD),
+        child: Image(
+          image: imageProviderForPath(path),
+          fit: BoxFit.contain,
+          alignment: Alignment.center,
+          errorBuilder: (_, _, _) => _placeholder(),
+        ),
       );
     }
     return _placeholder();
