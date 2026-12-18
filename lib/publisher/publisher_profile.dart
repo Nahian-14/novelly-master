@@ -10,6 +10,7 @@ import '../main_page/writer_profile.dart';
 import '../cover/commissions_screen.dart';
 import '../services/content_api.dart';
 import '../services/social_api.dart';
+import '../social/linked_profile.dart';
 import '../social/social_widgets.dart';
 import '../theme/theme_controller.dart';
 import '../widgets/image_provider_for_path.dart';
@@ -209,7 +210,7 @@ class _PublisherProfileScreenState extends State<PublisherProfileScreen> {
           'The backend returned an invalid publisher book list.',
         );
       }
-      final books = result.whereType<Map<String, dynamic>>().map((json) {
+      final ownBooks = result.whereType<Map<String, dynamic>>().map((json) {
         return PublisherBook(
           title: json['title'] is String ? json['title'] as String : '',
           year: json['year'] is String ? json['year'] as String : '',
@@ -219,10 +220,44 @@ class _PublisherProfileScreenState extends State<PublisherProfileScreen> {
               : null,
         );
       }).toList();
+      // Books writers published naming this publisher, and those writers,
+      // are linked automatically by the backend.
+      var linkedBooks = const <LinkedBook>[];
+      var linkedWriters = const <LinkedProfile>[];
+      try {
+        final detail = await api.get(
+          '/api/profiles/${Uri.encodeComponent(_profile.accountId)}',
+        );
+        if (detail is Map<String, dynamic>) {
+          linkedBooks = parseLinkedBooks(detail['linkedBooks']);
+          linkedWriters = parseLinkedProfiles(detail['workedWith'])
+              .where((p) => p.role == 'Writer' || p.role == 'Writer and Publisher')
+              .toList();
+        }
+      } catch (_) {
+        // Linked data is a bonus; the publisher's own list still shows.
+      }
+      String bookKey(String title, String author) =>
+          '${title.trim().toLowerCase()}|${author.trim().toLowerCase()}';
+      final seenBooks = ownBooks.map((b) => bookKey(b.title, b.author)).toSet();
+      final books = [
+        ...ownBooks,
+        for (final linked in linkedBooks)
+          if (seenBooks.add(bookKey(linked.title, linked.authorName)))
+            PublisherBook(
+              title: linked.title,
+              year: linked.year,
+              author: linked.authorName,
+              imagePath: linked.imageUrl == null
+                  ? null
+                  : api.absoluteUrl(linked.imageUrl!),
+            ),
+      ];
       final writerNames = <String>[];
       final seenNames = <String>{};
       for (final name in [
         ...books.map((book) => book.author),
+        ...linkedWriters.map((writer) => writer.name),
         ..._profile.writersWorkedWith,
       ]) {
         final trimmed = name.trim();
@@ -251,6 +286,13 @@ class _PublisherProfileScreenState extends State<PublisherProfileScreen> {
             SnackBar(content: Text('Could not load writer profiles: $error')),
           );
         }
+      }
+      for (final linked in linkedWriters) {
+        writersByName[linked.name.trim().toLowerCase()] = WriterProfile(
+          name: linked.name,
+          accountId: linked.uid,
+          profileImagePath: linked.imageUrl,
+        );
       }
       final writerProfiles = writerNames
           .map(

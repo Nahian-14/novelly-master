@@ -226,7 +226,7 @@ test('fulfilled clients appear on the artist profile, others do not', async (t) 
   assert.equal(profile.completedCommissions, 1);
   assert.deepEqual(profile.workedWith.map((w) => [w.uid, w.role]), [['writer', 'Writer']]);
   const plain = (await call('writer', 'GET', '/api/profiles/writer')).json;
-  assert.equal(plain.workedWith, undefined);
+  assert.deepEqual(plain.workedWith.map((w) => w.uid), ['artist']);
 });
 
 test('profile search finds partial names, case-insensitively, by role', async (t) => {

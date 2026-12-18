@@ -9,6 +9,8 @@ import '../theme/theme_controller.dart';
 import 'novelly_bottom_navigation.dart';
 import '../cover/commissions_screen.dart';
 import '../services/content_api.dart';
+import '../social/linked_profile.dart';
+import '../social/open_profile.dart';
 import '../social/social_widgets.dart';
 import '../widgets/image_provider_for_path.dart';
 
@@ -52,6 +54,8 @@ class WriterProfile {
     this.isFollowing = false,
     this.ratingAverage = 0,
     this.ratingCount = 0,
+    this.workedWith = const [],
+    this.linkedBooks = const [],
   });
 
   factory WriterProfile.fromJson(Map<String, dynamic> json) {
@@ -133,6 +137,8 @@ class WriterProfile {
           ? (json['ratingAverage'] as num).toDouble()
           : 0,
       ratingCount: json['ratingCount'] is int ? json['ratingCount'] as int : 0,
+      workedWith: parseLinkedProfiles(json['workedWith']),
+      linkedBooks: parseLinkedBooks(json['linkedBooks']),
     );
   }
 
@@ -166,6 +172,10 @@ class WriterProfile {
   final bool isFollowing;
   final double ratingAverage;
   final int ratingCount;
+
+  /// Filled in by the backend from published books and completed commissions.
+  final List<LinkedProfile> workedWith;
+  final List<LinkedBook> linkedBooks;
 
   WriterProfile copyWith({
     List<WriterBook>? books,
@@ -202,6 +212,8 @@ class WriterProfile {
     isFollowing: isFollowing ?? this.isFollowing,
     ratingAverage: ratingAverage,
     ratingCount: ratingCount,
+    workedWith: workedWith,
+    linkedBooks: linkedBooks,
   );
 
   int get publishedBookCount => publicBookCount ?? books.length;
@@ -505,7 +517,8 @@ class _WriterProfileScreenState extends State<WriterProfileScreen> {
                             ],
 
                             // Worked with Publishers Card
-                            if (_profile.publishers.isNotEmpty) ...[
+                            if (_profile.publishers.isNotEmpty ||
+                                _profile.workedWith.isNotEmpty) ...[
                               _publishersCard(theme),
                             ],
                           ],
@@ -1037,9 +1050,19 @@ class _WriterProfileScreenState extends State<WriterProfileScreen> {
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: _profile.publishers
-                .map((p) => _publisher(p, theme))
-                .toList(),
+            children: [
+              // Linked automatically from published books and commissions.
+              ..._profile.workedWith.map((p) => _linkedChip(p, theme)),
+              ..._profile.publishers
+                  .where(
+                    (name) => !_profile.workedWith.any(
+                      (linked) =>
+                          linked.name.trim().toLowerCase() ==
+                          name.trim().toLowerCase(),
+                    ),
+                  )
+                  .map((p) => _publisher(p, theme)),
+            ],
           ),
         ],
       ),
@@ -1138,6 +1161,56 @@ class _WriterProfileScreenState extends State<WriterProfileScreen> {
       ],
     ),
   );
+
+  Widget _linkedChip(LinkedProfile linked, NovellyThemeData theme) {
+    final icon = linked.isPublisher
+        ? Icons.apartment_rounded
+        : linked.role == 'Cover Artist'
+        ? Icons.palette_outlined
+        : Icons.edit_note_rounded;
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => openProfileByUid(context, linked.uid),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+        decoration: BoxDecoration(
+          color: theme.isDark
+              ? _boiMelaGreen.withValues(alpha: 0.35)
+              : const Color(0xFFE8F1F2),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: theme.isDark
+                ? _boiMelaGreen.withValues(alpha: 0.6)
+                : _boiMelaGreen.withValues(alpha: 0.25),
+            width: 0.8,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: _boiMelaGreen,
+              ),
+              child: Icon(icon, size: 11, color: Colors.white),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              linked.name,
+              style: TextStyle(
+                color: theme.isDark ? Colors.white : _deepTealInk,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                decoration: TextDecoration.underline,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _publisher(String name, NovellyThemeData theme) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
@@ -1468,6 +1541,8 @@ class _ProfileEditDialogState extends State<_ProfileEditDialog> {
                           books: widget.profile.books,
                           publicBookCount: widget.profile.publicBookCount,
                           followerIds: widget.profile.followerIds,
+          workedWith: widget.profile.workedWith,
+          linkedBooks: widget.profile.linkedBooks,
                           followers: widget.profile.followers,
                           following: widget.profile.following,
                           isFollowing: widget.profile.isFollowing,

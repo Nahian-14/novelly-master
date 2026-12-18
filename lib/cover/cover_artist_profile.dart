@@ -13,6 +13,7 @@ import '../main_page/novelly_bottom_navigation.dart';
 import '../main_page/writer_profile.dart';
 import '../services/content_api.dart';
 import '../services/social_api.dart';
+import '../social/linked_profile.dart';
 import '../social/open_profile.dart';
 import '../social/social_widgets.dart';
 import '../publisher/publisher._directory.dart';
@@ -61,7 +62,8 @@ class _CoverArtistProfileScreenState extends State<CoverArtistProfileScreen> {
   bool _descriptionExpanded = false;
   List<CoverDesign> _loadedPublicCovers = const [];
   WriterProfile? _loadedPublicProfile;
-  List<_WorkedWith> _workedWith = const [];
+  List<LinkedProfile> _workedWith = const [];
+  List<LinkedBook> _linkedBooks = const [];
 
   bool get _isOwnProfile =>
       widget.isCurrentUser &&
@@ -107,20 +109,17 @@ class _CoverArtistProfileScreenState extends State<CoverArtistProfileScreen> {
     }
   }
 
-  /// Clients whose commissions this artist has marked as completed.
+  /// Clients with a completed commission and authors whose published books
+  /// credit this artist, both linked automatically by the backend.
   Future<void> _loadWorkedWith(String uid) async {
     try {
       final result = await ContentApi().get(
         '/api/profiles/${Uri.encodeComponent(uid)}',
       );
       if (result is! Map<String, dynamic> || !mounted) return;
-      final list = result['workedWith'];
-      if (list is! List) return;
       setState(() {
-        _workedWith = list
-            .whereType<Map<String, dynamic>>()
-            .map(_WorkedWith.fromJson)
-            .toList();
+        _workedWith = parseLinkedProfiles(result['workedWith']);
+        _linkedBooks = parseLinkedBooks(result['linkedBooks']);
       });
     } catch (_) {
       // The section just stays empty if this can't be loaded.
@@ -416,6 +415,12 @@ class _CoverArtistProfileScreenState extends State<CoverArtistProfileScreen> {
                               _sectionHeader('Worked With', compact),
                               const SizedBox(height: 10),
                               _workedWithGallery(compact),
+                              if (_linkedBooks.isNotEmpty) ...[
+                                const SizedBox(height: 16),
+                                _sectionHeader('Covers on published books', compact),
+                                const SizedBox(height: 10),
+                                _linkedBooksList(),
+                              ],
                               if (profile.accountId.isNotEmpty) ...[
                                 const SizedBox(height: 18),
                                 const Divider(color: _line, height: 1),
@@ -940,6 +945,31 @@ class _CoverArtistProfileScreenState extends State<CoverArtistProfileScreen> {
     );
   }
 
+  Widget _linkedBooksList() => Column(
+    children: [
+      for (final book in _linkedBooks)
+        ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: SizedBox(
+            width: 38,
+            height: 52,
+            child: book.imageUrl == null
+                ? const Icon(Icons.menu_book_outlined, color: _muted)
+                : Image(
+                    image: imageProviderForPath(book.imageUrl!),
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) =>
+                        const Icon(Icons.menu_book_outlined, color: _muted),
+                  ),
+          ),
+          title: Text(book.title, style: const TextStyle(color: _ink)),
+          subtitle: Text('by ${book.authorName}'),
+          onTap: () => openProfileByUid(context, book.authorUid),
+        ),
+    ],
+  );
+
   /// Authors and publishers with a completed commission; tap to open them.
   Widget _workedWithGallery(bool compact) {
     if (_workedWith.isEmpty) {
@@ -1016,29 +1046,6 @@ class _CoverArtistProfileScreenState extends State<CoverArtistProfileScreen> {
       ),
     );
   }
-}
-
-class _WorkedWith {
-  const _WorkedWith({
-    required this.uid,
-    required this.name,
-    required this.role,
-    this.imageUrl,
-  });
-
-  factory _WorkedWith.fromJson(Map<String, dynamic> json) => _WorkedWith(
-    uid: json['uid'] is String ? json['uid'] as String : '',
-    name: json['name'] is String ? json['name'] as String : 'Client',
-    role: json['role'] is String ? json['role'] as String : '',
-    imageUrl: json['profileImageUrl'] is String
-        ? json['profileImageUrl'] as String
-        : null,
-  );
-
-  final String uid;
-  final String name;
-  final String role;
-  final String? imageUrl;
 }
 
 class _CoverArtistEditResult {
@@ -1152,6 +1159,8 @@ class _CoverArtistProfileEditDialogState
           isCoverArtist: profile.isCoverArtist,
           books: profile.books,
           followerIds: profile.followerIds,
+          workedWith: profile.workedWith,
+          linkedBooks: profile.linkedBooks,
           followers: profile.followers,
           following: profile.following,
           isFollowing: profile.isFollowing,

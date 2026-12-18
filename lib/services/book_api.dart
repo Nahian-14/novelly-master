@@ -31,6 +31,9 @@ class RemoteBook {
     this.shelfCategory = '',
     this.ratingAverage = 0,
     this.ratingCount = 0,
+    this.publisherUid,
+    this.coverArtistUid,
+    this.coverArtistName = '',
   });
 
   factory RemoteBook.fromJson(Map<String, dynamic> json) {
@@ -56,6 +59,13 @@ class RemoteBook {
       publication: text('publication'),
       goodreadsLink: text('goodreadsLink'),
       shelfCategory: text('shelfCategory'),
+      publisherUid: json['publisherUid'] is String
+          ? json['publisherUid'] as String
+          : null,
+      coverArtistUid: json['coverArtistUid'] is String
+          ? json['coverArtistUid'] as String
+          : null,
+      coverArtistName: text('coverArtistName'),
       ratingAverage: json['ratingAverage'] is num
           ? (json['ratingAverage'] as num).toDouble()
           : 0,
@@ -81,6 +91,9 @@ class RemoteBook {
   final String shelfCategory;
   final double ratingAverage;
   final int ratingCount;
+  final String? publisherUid;
+  final String? coverArtistUid;
+  final String coverArtistName;
 }
 
 class BookApi {
@@ -145,6 +158,8 @@ class BookApi {
     String shelfCategory = '',
     String? imageBase64,
     String? imageContentType,
+    String? publisherUid,
+    String? coverArtistUid,
   }) async {
     final response = await _client
         .post(
@@ -159,6 +174,8 @@ class BookApi {
             'publication': publication,
             'goodreadsLink': goodreadsLink,
             'shelfCategory': shelfCategory,
+            'publisherUid': ?publisherUid,
+            'coverArtistUid': ?coverArtistUid,
             'imageBase64': ?imageBase64,
             'imageBase64ContentType': ?imageContentType,
           }),
@@ -176,6 +193,30 @@ class BookApi {
         .patch(
           _uri('/api/books/${Uri.encodeComponent(id)}/publish'),
           headers: await _headers(),
+        )
+        .timeout(const Duration(seconds: 45));
+    final body = _decode(response);
+    if (body is! Map<String, dynamic>) {
+      throw const BookApiException('The backend returned an invalid response.');
+    }
+    return RemoteBook.fromJson(body);
+  }
+
+  /// Links an existing book to a registered publisher / cover artist.
+  /// Pass an empty string to remove a link, or null to leave it unchanged.
+  Future<RemoteBook> setBookLinks(
+    String id, {
+    String? publisherUid,
+    String? coverArtistUid,
+  }) async {
+    final response = await _client
+        .patch(
+          _uri('/api/books/${Uri.encodeComponent(id)}/links'),
+          headers: await _headers(),
+          body: jsonEncode({
+            'publisherUid': ?publisherUid,
+            'coverArtistUid': ?coverArtistUid,
+          }),
         )
         .timeout(const Duration(seconds: 45));
     final body = _decode(response);

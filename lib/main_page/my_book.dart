@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../services/book_api.dart';
+import '../social/profile_picker.dart';
 import '../widgets/image_provider_for_path.dart';
 import '../theme/theme_controller.dart';
 import 'book_detail.dart';
@@ -31,6 +32,9 @@ class _MyBookScreenState extends State<MyBookScreen> {
   final _goodreads = TextEditingController();
   final _isbn = TextEditingController();
   final _publication = TextEditingController();
+  String? _publisherUid;
+  String _publisherPickedName = '';
+  PickedProfile? _coverArtist;
   final BookApi _bookApi = BookApi();
   final List<_MyBook> _books = [];
   String _query = '';
@@ -51,7 +55,107 @@ class _MyBookScreenState extends State<MyBookScreen> {
   @override
   void initState() {
     super.initState();
+    _publication.addListener(() {
+      // Typing a different name than the one picked drops the link.
+      if (_publisherUid != null &&
+          _publication.text.trim() != _publisherPickedName) {
+        setState(() => _publisherUid = null);
+      }
+    });
     _loadBooks();
+  }
+
+  Future<void> _pickPublisher() async {
+    final picked = await pickRegisteredProfile(
+      context,
+      role: 'Publisher',
+      title: 'Choose a registered publisher',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _publisherPickedName = picked.name;
+      _publication.text = picked.name;
+      _publisherUid = picked.uid;
+    });
+  }
+
+  Future<void> _pickCoverArtist() async {
+    final picked = await pickRegisteredProfile(
+      context,
+      role: 'Cover Artist',
+      title: 'Choose the cover artist',
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _coverArtist = picked);
+  }
+
+  /// Lets the author link (or unlink) a book they already added.
+  Future<void> _editLinks(_MyBook book) async {
+    final id = book.id;
+    if (id == null) return;
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Link this book'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'publisher'),
+            child: const Text('Choose registered publisher'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'no-publisher'),
+            child: const Text('Remove publisher link'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'artist'),
+            child: const Text('Choose cover artist'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'no-artist'),
+            child: const Text('Remove cover artist link'),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !mounted) return;
+    String? publisherUid;
+    String? coverArtistUid;
+    if (choice == 'publisher' || choice == 'artist') {
+      final picked = await pickRegisteredProfile(
+        context,
+        role: choice == 'publisher' ? 'Publisher' : 'Cover Artist',
+        title: choice == 'publisher'
+            ? 'Choose a registered publisher'
+            : 'Choose the cover artist',
+      );
+      if (picked == null || !mounted) return;
+      if (choice == 'publisher') {
+        publisherUid = picked.uid;
+      } else {
+        coverArtistUid = picked.uid;
+      }
+    } else if (choice == 'no-publisher') {
+      publisherUid = '';
+    } else {
+      coverArtistUid = '';
+    }
+    try {
+      await _bookApi.setBookLinks(
+        id,
+        publisherUid: publisherUid,
+        coverArtistUid: coverArtistUid,
+      );
+      await _loadBooks();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Links updated.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update links: $error')),
+      );
+    }
   }
 
   /// Loads this user's saved books from the database.
@@ -214,6 +318,8 @@ class _MyBookScreenState extends State<MyBookScreen> {
         shelfCategory: book.shelfCategory,
         imageBase64: imageBytes == null ? null : base64Encode(imageBytes),
         imageContentType: imageFile?.mimeType ?? 'image/jpeg',
+        publisherUid: _publisherUid,
+        coverArtistUid: _coverArtist?.uid,
       );
       final persistedBook = _myBookFromRemote(saved);
       if (!mounted) return;
@@ -227,7 +333,10 @@ class _MyBookScreenState extends State<MyBookScreen> {
         _pages.clear();
         _goodreads.clear();
         _isbn.clear();
+        _publisherUid = null;
+        _publisherPickedName = '';
         _publication.clear();
+        _coverArtist = null;
         _genre = null;
         _imagePath = null;
       });
@@ -906,8 +1015,19 @@ class _MyBookScreenState extends State<MyBookScreen> {
                 icon: Icon(Icons.more_vert_rounded, color: theme.mutedColor),
                 onSelected: (value) {
                   if (value == 'delete') _deleteBook(book);
+                  if (value == 'links') _editLinks(book);
                 },
                 itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: 'links',
+                    child: Row(
+                      children: [
+                        Icon(Icons.link_rounded, size: 20),
+                        SizedBox(width: 8),
+                        Text('Publisher & cover artist'),
+                      ],
+                    ),
+                  ),
                   PopupMenuItem(
                     value: 'delete',
                     child: Row(
@@ -1074,6 +1194,50 @@ class _MyBookScreenState extends State<MyBookScreen> {
                 'Enter publication name',
                 _publication,
                 theme,
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  children: [
+                    TextButton.icon(
+                      onPressed: _pickPublisher,
+                      icon: const Icon(Icons.search, size: 18),
+                      label: const Text('Choose registered publisher'),
+                    ),
+                    if (_publisherUid != null)
+                      Text(
+                        '✓ Linked: appears on their profile',
+                        style: TextStyle(color: theme.mutedColor, fontSize: 12),
+                      ),
+                  ],
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  children: [
+                    TextButton.icon(
+                      onPressed: _pickCoverArtist,
+                      icon: const Icon(Icons.palette_outlined, size: 18),
+                      label: Text(
+                        _coverArtist == null
+                            ? 'Cover by (optional)'
+                            : 'Cover by ${_coverArtist!.name}',
+                      ),
+                    ),
+                    if (_coverArtist != null)
+                      IconButton(
+                        tooltip: 'Remove cover artist',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => setState(() => _coverArtist = null),
+                        icon: const Icon(Icons.close, size: 18),
+                      ),
+                  ],
+                ),
               ),
               const SizedBox(height: 10),
               SizedBox(

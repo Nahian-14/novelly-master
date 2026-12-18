@@ -4,6 +4,7 @@ import cors from 'cors';
 import express from 'express';
 
 import { registerCommissionRoutes } from './commissions.js';
+import { createCollaborations } from './collaborations.js';
 import { registerSocialRoutes } from './social.js';
 
 const localhostOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
@@ -289,6 +290,13 @@ export function createApp({
     ? registerCommissionRoutes(app, { profiles, commissions })
     : null;
 
+  const collab = createCollaborations({
+    profiles,
+    books,
+    commissions,
+    serializeBook: (book) => contentResponse(book, 'books'),
+  });
+
   app.get('/api/profile', async (request, response) => {
     const profile = await profiles.findOne(
       { _id: request.auth.uid },
@@ -479,18 +487,16 @@ export function createApp({
     const artistWork = commissionTools && profile.role === 'Cover Artist'
       ? await commissionTools.workedWith(uid)
       : null;
+    const links = await collab.linksFor(uid);
     return response.json({
       ...publicProfile(profile),
       profileImageUrl: profile.profileImageData
         ? `/public/media/profiles/${profile.uid}`
         : null,
       ...(social ? { isFollowing: followed.has(uid) } : {}),
-      ...(artistWork
-        ? {
-            completedCommissions: artistWork.completedCount,
-            workedWith: artistWork.clients,
-          }
-        : {}),
+      ...(artistWork ? { completedCommissions: artistWork.completedCount } : {}),
+      workedWith: links.workedWith,
+      linkedBooks: links.linkedBooks,
       publishedBookCount: writerBooks.length,
       books: writerBooks.map((book) => ({
         id: book._id,
@@ -538,6 +544,11 @@ export function createApp({
     } catch (error) {
       return response.status(400).json({ error: error.message });
     }
+    const links = await collab.validateLinks({
+      publisherUid: request.body?.publisherUid,
+      coverArtistUid: request.body?.coverArtistUid,
+    });
+    if (links.error) return response.status(400).json({ error: links.error });
     const book = {
       _id: randomUUID(),
       authorUid: request.auth.uid,
@@ -553,6 +564,7 @@ export function createApp({
       shelfCategory: cleanText(request.body?.shelfCategory, 80),
       createdAt: new Date(),
       ...image,
+      ...links.fields,
     };
 
     await books.insertOne(book);
@@ -641,6 +653,22 @@ export function createApp({
       ...book,
       ...updates,
     }, 'books', { includeImage: true }));
+  });
+
+  // Link (or unlink) an existing book to a registered publisher / cover artist.
+  app.patch('/api/books/:id/links', async (request, response) => {
+    const book = await books.findOne({ _id: request.params.id, authorUid: request.auth.uid });
+    if (!book) return response.status(404).json({ error: 'Book not found.' });
+    const links = await collab.validateLinks({
+      publisherUid: request.body?.publisherUid,
+      coverArtistUid: request.body?.coverArtistUid,
+    });
+    if (links.error) return response.status(400).json({ error: links.error });
+    if (!Object.keys(links.fields).length) {
+      return response.status(400).json({ error: 'Nothing to update.' });
+    }
+    await books.updateOne({ _id: book._id }, { $set: links.fields });
+    return response.json(contentResponse({ ...book, ...links.fields }, 'books', { includeImage: true }));
   });
 
   app.patch('/api/books/:id/publish', async (request, response) => {
