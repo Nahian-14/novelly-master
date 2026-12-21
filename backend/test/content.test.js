@@ -175,15 +175,25 @@ test('public writer lookup returns profile details and only published books', as
   assert.equal(profile.uid, 'user-1');
   assert.equal(profile.about, 'Writes speculative fiction.');
   assert.equal(profile.publishedBookCount, 1);
-  assert.deepEqual(profile.books, [
+  assert.equal(profile.books.length, 1);
+  assert.deepEqual(
+    {
+      id: profile.books[0].id,
+      source: profile.books[0].source,
+      title: profile.books[0].title,
+      rating: profile.books[0].rating,
+      reviewCount: profile.books[0].reviewCount,
+      imageUrl: profile.books[0].imageUrl,
+    },
     {
       id: 'published-book',
+      source: 'book',
       title: 'The Published Story',
       rating: 0,
       reviewCount: 0,
       imageUrl: null,
     },
-  ]);
+  );
   assert.equal('email' in profile, false);
 });
 

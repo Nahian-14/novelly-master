@@ -5,10 +5,12 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../main_page/book_detail.dart';
 import '../main_page/novelly_bottom_navigation.dart';
 import '../main_page/writer_profile.dart';
 import '../services/content_api.dart';
 import '../social/open_profile.dart';
+import '../social/profile_picker.dart';
 import '../widgets/image_provider_for_path.dart';
 
 const Color _ink = Color(0xFF173B43);
@@ -35,7 +37,19 @@ class PublisherBookRecord {
     this.imagePath,
     this.imageBytes,
     this.status = 'draft',
+    this.authorUid = '',
+    this.source = 'publisher',
+    this.detail,
   });
+
+  /// Registered writer credited as author ('' when only a name was typed).
+  final String authorUid;
+
+  /// 'publisher' for books added here, 'writer' for books a writer published
+  /// under this publisher's name (read-only here; opens its details page).
+  final String source;
+  final BookDetail? detail;
+  bool get isFromWriter => source == 'writer';
 
   final String id;
   final String title;
@@ -183,6 +197,8 @@ class _PublisherDashboardScreenState extends State<PublisherDashboardScreen> {
   final _bookFormKey = GlobalKey<FormState>();
   final _bookTitle = TextEditingController();
   final _bookAuthor = TextEditingController();
+  String? _bookAuthorUid;
+  String _bookAuthorPicked = '';
   final _bookDescription = TextEditingController();
   final _bookPages = TextEditingController();
   final _bookGoodreads = TextEditingController();
@@ -228,6 +244,8 @@ class _PublisherDashboardScreenState extends State<PublisherDashboardScreen> {
   void _startEditingBook(PublisherBookRecord book) {
     _bookTitle.text = book.title;
     _bookAuthor.text = book.author;
+    _bookAuthorUid = book.authorUid.isEmpty ? null : book.authorUid;
+    _bookAuthorPicked = book.author;
     _bookDescription.text = book.description;
     _bookPages.text = book.pageCount;
     _bookGoodreads.text = book.goodreadsLink;
@@ -244,6 +262,8 @@ class _PublisherDashboardScreenState extends State<PublisherDashboardScreen> {
   void _clearBookForm() {
     _bookTitle.clear();
     _bookAuthor.clear();
+    _bookAuthorUid = null;
+    _bookAuthorPicked = '';
     _bookDescription.clear();
     _bookPages.clear();
     _bookGoodreads.clear();
@@ -262,6 +282,12 @@ class _PublisherDashboardScreenState extends State<PublisherDashboardScreen> {
     final bookData = <String, dynamic>{
       'title': _bookTitle.text.trim(),
       'author': _bookAuthor.text.trim(),
+      // The link only holds while the name still is the picked writer's.
+      'authorUid':
+          _bookAuthorUid != null &&
+              _bookAuthor.text.trim() == _bookAuthorPicked
+          ? _bookAuthorUid
+          : '',
       'year': _bookYear.text.trim(),
       'description': _bookDescription.text.trim(),
       'genre': _bookGenre ?? '',
@@ -306,11 +332,54 @@ class _PublisherDashboardScreenState extends State<PublisherDashboardScreen> {
     }
   }
 
+  Future<void> _pickBookAuthor() async {
+    final picked = await pickRegisteredProfile(
+      context,
+      role: 'Writer',
+      title: 'Choose the author',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _bookAuthor.text = picked.name;
+      _bookAuthorUid = picked.uid;
+      _bookAuthorPicked = picked.name;
+    });
+  }
+
+  BookDetail _writerBookDetail(Map<String, dynamic> json) {
+    String text(String key) => json[key] is String ? json[key] as String : '';
+    final imageUrl = json['imageUrl'];
+    final rating = json['ratingAverage'];
+    return BookDetail(
+      title: text('title'),
+      author: text('author').isEmpty ? 'Unknown author' : text('author'),
+      rating: rating is num ? rating.toDouble() : 0,
+      id: text('id').isEmpty ? null : text('id'),
+      creatorUid: text('authorUid').isEmpty ? null : text('authorUid'),
+      isPublished: true,
+      reviewCount: json['ratingCount'] is int ? json['ratingCount'] as int : 0,
+      pageCount: json['pageCount'] is int ? json['pageCount'] as int : null,
+      genres: text('genre').isEmpty ? const [] : [text('genre')],
+      description: text('description'),
+      coverImagePath: imageUrl is String ? ContentApi().absoluteUrl(imageUrl) : null,
+      isbn: text('isbn').isEmpty ? null : text('isbn'),
+      publication: text('publication').isEmpty ? null : text('publication'),
+      goodreadsLink: text('goodreadsLink').isEmpty
+          ? null
+          : text('goodreadsLink'),
+      reviews: const [],
+    );
+  }
+
   PublisherBookRecord _publisherBookFromJson(Map<String, dynamic> json) {
     final imageBase64 = json['imageBase64'];
     final imageUrl = json['imageUrl'];
     final api = ContentApi();
+    final fromWriter = json['source'] == 'writer';
     return PublisherBookRecord(
+      authorUid: json['authorUid'] is String ? json['authorUid'] as String : '',
+      source: fromWriter ? 'writer' : 'publisher',
+      detail: fromWriter ? _writerBookDetail(json) : null,
       id: json['id'] is String ? json['id'] as String : '',
       title: json['title'] is String ? json['title'] as String : '',
       author: json['author'] is String ? json['author'] as String : '',
@@ -461,6 +530,14 @@ class _PublisherDashboardScreenState extends State<PublisherDashboardScreen> {
   }
 
   Future<void> _manageBook(PublisherBookRecord book) async {
+    final detail = book.detail;
+    if (book.isFromWriter && detail != null) {
+      // Published by a writer under this publisher: view only.
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => BookDetailScreen(book: detail)),
+      );
+      return;
+    }
     final action = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
@@ -955,6 +1032,22 @@ class _PublisherDashboardScreenState extends State<PublisherDashboardScreen> {
           validator: (value) => value == null || value.trim().isEmpty
               ? 'Enter an author name'
               : null,
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: TextButton.icon(
+              onPressed: _pickBookAuthor,
+              icon: const Icon(Icons.person_search_outlined, size: 18),
+              label: Text(
+                _bookAuthorUid != null &&
+                        _bookAuthor.text.trim() == _bookAuthorPicked
+                    ? 'Linked to a registered writer · change'
+                    : 'Choose registered writer',
+              ),
+            ),
+          ),
         ),
         _bookField(
           Icons.sell_outlined,

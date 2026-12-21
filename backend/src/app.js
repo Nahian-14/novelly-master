@@ -105,6 +105,38 @@ function contentResponse(content, collection, { includeImage = false } = {}) {
   };
 }
 
+/**
+ * One entry of a profile's "books" list, carrying everything the book details
+ * page needs. `source` says which collection it came from: a writer's own
+ * book (reviewable) or a book from a publisher's catalogue that credits them.
+ */
+function profileBookEntry(book, source) {
+  const catalogue = source === 'publisher';
+  const pages = Number.parseInt(book.pageCount, 10);
+  return {
+    id: book._id,
+    source,
+    title: cleanText(book.title, 200),
+    author: cleanText(catalogue ? book.author : book.authorName, 200),
+    // The credited author, so the details page links to the writer.
+    creatorUid: (catalogue ? book.authorUid ?? book.ownerUid : book.authorUid) ?? null,
+    rating: book.ratingAverage ?? 0,
+    reviewCount: book.ratingCount ?? 0,
+    description: cleanText(book.description, 5000),
+    genre: cleanText(book.genre, 80),
+    pageCount: Number.isInteger(pages) && pages > 0 ? pages : null,
+    isbn: cleanText(book.isbn, 40),
+    publication: cleanText(
+      book.publication || (catalogue ? book.publisherName : ''),
+      200,
+    ),
+    goodreadsLink: cleanText(book.goodreadsLink, 500),
+    imageUrl: book.imageData
+      ? `/public/media/${catalogue ? 'publisher-books' : 'books'}/${book._id}`
+      : null,
+  };
+}
+
 function publicProfile(profile) {
   const allowedFields = [
     'uid',
@@ -294,6 +326,7 @@ export function createApp({
     profiles,
     books,
     commissions,
+    publisherBooks,
     serializeBook: (book) => contentResponse(book, 'books'),
   });
 
@@ -488,6 +521,13 @@ export function createApp({
       ? await commissionTools.workedWith(uid)
       : null;
     const links = await collab.linksFor(uid);
+    const catalogueBooks = ['Writer', 'Writer and Publisher'].includes(profile.role)
+      ? await collab.publisherBooksByAuthor(uid)
+      : [];
+    const shownBooks = [
+      ...writerBooks.map((book) => profileBookEntry(book, 'book')),
+      ...catalogueBooks.map((book) => profileBookEntry(book, 'publisher')),
+    ];
     return response.json({
       ...publicProfile(profile),
       profileImageUrl: profile.profileImageData
@@ -497,16 +537,8 @@ export function createApp({
       ...(artistWork ? { completedCommissions: artistWork.completedCount } : {}),
       workedWith: links.workedWith,
       linkedBooks: links.linkedBooks,
-      publishedBookCount: writerBooks.length,
-      books: writerBooks.map((book) => ({
-        id: book._id,
-        title: cleanText(book.title, 200),
-        rating: book.ratingAverage ?? 0,
-        reviewCount: book.ratingCount ?? 0,
-        imageUrl: book.imageData
-          ? `/public/media/books/${book._id}`
-          : null,
-      })),
+      publishedBookCount: shownBooks.length,
+      books: shownBooks,
     });
   });
 
@@ -549,6 +581,11 @@ export function createApp({
       coverArtistUid: request.body?.coverArtistUid,
     });
     if (links.error) return response.status(400).json({ error: links.error });
+    const publication = cleanText(request.body?.publication, 200);
+    if (links.fields.publisherUid === undefined && publication) {
+      // Only a name was typed: link it when it is a registered publisher.
+      Object.assign(links.fields, await collab.resolvePublisherFromName(publication));
+    }
     const book = {
       _id: randomUUID(),
       authorUid: request.auth.uid,
@@ -645,6 +682,9 @@ export function createApp({
       ...image,
       updatedAt: new Date(),
     };
+    if (!book.publisherUid && updates.publication) {
+      Object.assign(updates, await collab.resolvePublisherFromName(updates.publication));
+    }
     await books.updateOne(
       { _id: book._id, authorUid: request.auth.uid },
       { $set: updates },
@@ -667,6 +707,8 @@ export function createApp({
     if (!Object.keys(links.fields).length) {
       return response.status(400).json({ error: 'Nothing to update.' });
     }
+    // Unlinking also clears the typed publication, or its name would re-link it.
+    if (links.fields.publisherUid === null) links.fields.publication = '';
     await books.updateOne({ _id: book._id }, { $set: links.fields });
     return response.json(contentResponse({ ...book, ...links.fields }, 'books', { includeImage: true }));
   });
@@ -835,6 +877,11 @@ export function createApp({
     } catch (error) {
       return response.status(400).json({ error: error.message });
     }
+    const authorLink = await collab.resolveAuthor({
+      authorUid: request.body?.authorUid,
+      author: cleanText(request.body?.author, 200),
+    });
+    if (authorLink.error) return response.status(400).json({ error: authorLink.error });
     const book = {
       _id: randomUUID(),
       ownerUid: request.auth.uid,
@@ -851,6 +898,7 @@ export function createApp({
       publication: cleanText(request.body?.publication, 200),
       createdAt: new Date(),
       ...image,
+      ...authorLink.fields,
     };
     await publisherBooks.insertOne(book);
     return response.status(201).json(
@@ -864,9 +912,22 @@ export function createApp({
       .sort({ createdAt: -1 })
       .limit(200)
       .toArray();
-    return response.json(found.map((book) =>
-      contentResponse(book, 'publisher-books', { includeImage: true }),
-    ));
+    // Books writers published under this publisher's name show up here too,
+    // read-only, so the publisher's account lists everything they published.
+    const me = await profiles.findOne({ _id: request.auth.uid });
+    const fromWriters = await collab.writerBooksForPublisher(request.auth.uid, me?.name);
+    return response.json([
+      ...found.map((book) =>
+        contentResponse(book, 'publisher-books', { includeImage: true }),
+      ),
+      ...fromWriters.map((book) => ({
+        ...contentResponse(book, 'books'),
+        source: 'writer',
+        author: book.authorName ?? '',
+        year: book.publishedAt ? String(new Date(book.publishedAt).getFullYear()) : '',
+        status: 'published',
+      })),
+    ]);
   });
 
   app.get('/api/publisher-books', async (request, response) => {
@@ -903,6 +964,11 @@ export function createApp({
     } catch (error) {
       return response.status(400).json({ error: error.message });
     }
+    const authorLink = await collab.resolveAuthor({
+      authorUid: request.body?.authorUid,
+      author: cleanText(request.body?.author, 200),
+    });
+    if (authorLink.error) return response.status(400).json({ error: authorLink.error });
     const updates = {
       title,
       author: cleanText(request.body?.author, 200),
@@ -915,6 +981,7 @@ export function createApp({
       publication: cleanText(request.body?.publication, 200),
       ...(request.body?.status === 'published' ? { status: 'published' } : {}),
       ...image,
+      ...authorLink.fields,
       updatedAt: new Date(),
     };
     await publisherBooks.updateOne(

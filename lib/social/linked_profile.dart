@@ -1,3 +1,5 @@
+import '../main_page/book_detail.dart';
+
 /// A profile connected to another through published books or completed
 /// commissions. Built by the backend, never typed in by hand.
 class LinkedProfile {
@@ -38,6 +40,14 @@ class LinkedBook {
     required this.linkedAs,
     this.imageUrl,
     this.year = '',
+    this.description = '',
+    this.genre = '',
+    this.pageCount,
+    this.isbn = '',
+    this.publication = '',
+    this.goodreadsLink = '',
+    this.rating = 0,
+    this.reviewCount = 0,
   });
 
   factory LinkedBook.fromJson(Map<String, dynamic> json) {
@@ -51,8 +61,37 @@ class LinkedBook {
       linkedAs: text('linkedAs'),
       imageUrl: json['imageUrl'] is String ? json['imageUrl'] as String : null,
       year: published.length >= 4 ? published.substring(0, 4) : '',
+      description: text('description'),
+      genre: text('genre'),
+      pageCount: json['pageCount'] is int ? json['pageCount'] as int : null,
+      isbn: text('isbn'),
+      publication: text('publication'),
+      goodreadsLink: text('goodreadsLink'),
+      rating: json['ratingAverage'] is num
+          ? (json['ratingAverage'] as num).toDouble()
+          : 0,
+      reviewCount: json['ratingCount'] is int ? json['ratingCount'] as int : 0,
     );
   }
+
+  /// What the book details page needs to open this book (reviews are live).
+  BookDetail toDetail() => BookDetail(
+    title: title,
+    author: authorName.isEmpty ? 'Unknown author' : authorName,
+    rating: rating,
+    id: id,
+    creatorUid: authorUid.isEmpty ? null : authorUid,
+    isPublished: true,
+    reviewCount: reviewCount,
+    pageCount: pageCount,
+    genres: genre.isEmpty ? const [] : [genre],
+    description: description,
+    coverImagePath: imageUrl,
+    isbn: isbn.isEmpty ? null : isbn,
+    publication: publication.isEmpty ? null : publication,
+    goodreadsLink: goodreadsLink.isEmpty ? null : goodreadsLink,
+    reviews: const [],
+  );
 
   final String id;
   final String title;
@@ -61,6 +100,14 @@ class LinkedBook {
   final String linkedAs;
   final String? imageUrl;
   final String year;
+  final String description;
+  final String genre;
+  final int? pageCount;
+  final String isbn;
+  final String publication;
+  final String goodreadsLink;
+  final double rating;
+  final int reviewCount;
 }
 
 List<LinkedProfile> parseLinkedProfiles(Object? value) => value is List

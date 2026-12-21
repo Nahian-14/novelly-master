@@ -7,6 +7,7 @@ import '../logout_confirmation.dart';
 import '../Splash,login,register/login.dart';
 import '../auth/auth_service.dart';
 import '../chat/direct_chat.dart';
+import '../main_page/book_detail.dart';
 import '../main_page/discover.dart';
 import '../main_page/discover_book.dart';
 import '../main_page/novelly_bottom_navigation.dart';
@@ -902,15 +903,18 @@ class _CoverArtistProfileScreenState extends State<CoverArtistProfileScreen> {
       return _emptySection('No covers yet', Icons.palette_outlined, compact);
     }
     return SizedBox(
-      height: compact ? 125 : 160,
+      height: compact ? 215 : 255,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: covers.length,
-        separatorBuilder: (context, index) => const SizedBox(width: 10),
+        separatorBuilder: (context, index) => const SizedBox(width: 12),
         itemBuilder: (context, index) {
           final cover = covers[index];
-          return SizedBox(
-            width: compact ? 82 : 110,
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => showCoverViewer(context, cover),
+            child: SizedBox(
+            width: compact ? 130 : 160,
             child: Column(
               children: [
                 Expanded(
@@ -921,7 +925,11 @@ class _CoverArtistProfileScreenState extends State<CoverArtistProfileScreen> {
                       border: Border.all(color: _line),
                       borderRadius: BorderRadius.circular(9),
                     ),
-                    child: CoverDesignArtwork(design: cover, compact: true),
+                    child: CoverDesignArtwork(
+                      design: cover,
+                      compact: true,
+                      fit: BoxFit.contain,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -938,6 +946,7 @@ class _CoverArtistProfileScreenState extends State<CoverArtistProfileScreen> {
                   style: TextStyle(color: _muted, fontSize: compact ? 9 : 11),
                 ),
               ],
+            ),
             ),
           );
         },
@@ -965,7 +974,18 @@ class _CoverArtistProfileScreenState extends State<CoverArtistProfileScreen> {
           ),
           title: Text(book.title, style: const TextStyle(color: _ink)),
           subtitle: Text('by ${book.authorName}'),
-          onTap: () => openProfileByUid(context, book.authorUid),
+          trailing: book.authorUid.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: 'Open author',
+                  icon: const Icon(Icons.person_outline, color: _muted),
+                  onPressed: () => openProfileByUid(context, book.authorUid),
+                ),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => BookDetailScreen(book: book.toDetail()),
+            ),
+          ),
         ),
     ],
   );

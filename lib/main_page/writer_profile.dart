@@ -6,6 +6,7 @@ import '../auth/auth_service.dart';
 import '../chat/direct_chat.dart';
 import '../publisher/publisher_profile.dart';
 import '../theme/theme_controller.dart';
+import 'book_detail.dart';
 import 'novelly_bottom_navigation.dart';
 import '../cover/commissions_screen.dart';
 import '../services/content_api.dart';
@@ -110,8 +111,21 @@ class WriterProfile {
       books: books is List
           ? books.whereType<Map<String, dynamic>>().map((book) {
               final rating = book['rating'];
+              String text(String key) =>
+                  book[key] is String ? book[key] as String : '';
               return WriterBook(
                 id: book['id'] is String ? book['id'] as String : null,
+                source: text('source').isEmpty ? 'book' : text('source'),
+                author: text('author'),
+                creatorUid: text('creatorUid'),
+                description: text('description'),
+                genre: text('genre'),
+                pageCount: book['pageCount'] is int
+                    ? book['pageCount'] as int
+                    : null,
+                isbn: text('isbn'),
+                publication: text('publication'),
+                goodreadsLink: text('goodreadsLink'),
                 reviewCount: book['reviewCount'] is int
                     ? book['reviewCount'] as int
                     : 0,
@@ -243,7 +257,47 @@ class WriterBook {
     this.imagePath,
     this.id,
     this.reviewCount = 0,
+    this.source = 'book',
+    this.author = '',
+    this.creatorUid = '',
+    this.description = '',
+    this.genre = '',
+    this.pageCount,
+    this.isbn = '',
+    this.publication = '',
+    this.goodreadsLink = '',
   });
+
+  /// 'book' for a writer's own book (it has live reviews) or 'publisher' for a
+  /// book from a publisher's catalogue that credits the writer.
+  final String source;
+  final String author;
+  final String creatorUid;
+  final String description;
+  final String genre;
+  final int? pageCount;
+  final String isbn;
+  final String publication;
+  final String goodreadsLink;
+
+  /// What the book details page needs to open this book.
+  BookDetail toDetail() => BookDetail(
+    title: title,
+    author: author.isEmpty ? 'Unknown author' : author,
+    rating: rating,
+    id: source == 'book' ? id : null,
+    creatorUid: creatorUid.isEmpty ? null : creatorUid,
+    isPublished: true,
+    reviewCount: source == 'book' ? reviewCount : null,
+    pageCount: pageCount,
+    genres: genre.isEmpty ? const [] : [genre],
+    description: description,
+    coverImagePath: imagePath,
+    isbn: isbn.isEmpty ? null : isbn,
+    publication: publication.isEmpty ? null : publication,
+    goodreadsLink: goodreadsLink.isEmpty ? null : goodreadsLink,
+    reviews: const [],
+  );
 
   final String? id;
   final int reviewCount;
@@ -1083,7 +1137,21 @@ class _WriterProfileScreenState extends State<WriterProfileScreen> {
     ),
   );
 
-  Widget _bookTile(WriterBook book, NovellyThemeData theme) => Container(
+  void _openBook(WriterBook book) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BookDetailScreen(book: book.toDetail()),
+      ),
+    );
+  }
+
+  Widget _bookTile(WriterBook book, NovellyThemeData theme) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: () => _openBook(book),
+    child: _bookTileBody(book, theme),
+  );
+
+  Widget _bookTileBody(WriterBook book, NovellyThemeData theme) => Container(
     decoration: BoxDecoration(
       color: theme.isDark
           ? _boiMelaGreen.withValues(alpha: 0.35)

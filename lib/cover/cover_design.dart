@@ -82,11 +82,15 @@ class CoverDesignArtwork extends StatelessWidget {
   const CoverDesignArtwork({
     required this.design,
     this.compact = false,
+    this.fit = BoxFit.cover,
     super.key,
   });
 
   final CoverDesign design;
   final bool compact;
+
+  /// `BoxFit.contain` shows the whole picture instead of cropping its edges.
+  final BoxFit fit;
 
   @override
   Widget build(BuildContext context) {
@@ -102,7 +106,7 @@ class CoverDesignArtwork extends StatelessWidget {
           design.imageBytes!,
           width: double.infinity,
           height: double.infinity,
-          fit: BoxFit.cover,
+          fit: fit,
         ),
       );
     }
@@ -118,7 +122,7 @@ class CoverDesignArtwork extends StatelessWidget {
           design.imageUrl!,
           width: double.infinity,
           height: double.infinity,
-          fit: BoxFit.cover,
+          fit: fit,
           errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined),
         ),
       );
@@ -204,6 +208,121 @@ class CoverDesignArtwork extends StatelessWidget {
                 Icons.auto_awesome,
                 color: design.color.withValues(alpha: .5),
                 size: compact ? 8 : 11,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+/// Opens one cover full-screen so it can be inspected: pinch to zoom, drag to
+/// move, double-tap to reset, tap the cross (or swipe back) to close.
+Future<void> showCoverViewer(BuildContext context, CoverDesign design) {
+  return Navigator.of(context).push(
+    PageRouteBuilder<void>(
+      opaque: true,
+      barrierColor: Colors.black,
+      pageBuilder: (_, _, _) => _CoverViewer(design: design),
+      transitionsBuilder: (_, animation, _, child) =>
+          FadeTransition(opacity: animation, child: child),
+    ),
+  );
+}
+
+class _CoverViewer extends StatefulWidget {
+  const _CoverViewer({required this.design});
+
+  final CoverDesign design;
+
+  @override
+  State<_CoverViewer> createState() => _CoverViewerState();
+}
+
+class _CoverViewerState extends State<_CoverViewer> {
+  final _controller = TransformationController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _toggleZoom() {
+    final zoomed = _controller.value.getMaxScaleOnAxis() > 1.01;
+    _controller.value = zoomed
+        ? Matrix4.identity()
+        : Matrix4.diagonal3Values(2.5, 2.5, 1);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final design = widget.design;
+    final byline = [
+      if (design.author.isNotEmpty) design.author,
+      if (design.year.isNotEmpty) design.year,
+    ].join(' · ');
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                onDoubleTap: _toggleZoom,
+                child: InteractiveViewer(
+                  transformationController: _controller,
+                  minScale: 1,
+                  maxScale: 6,
+                  child: Center(
+                    child: CoverDesignArtwork(
+                      design: design,
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 4,
+              right: 4,
+              child: IconButton(
+                tooltip: 'Close',
+                onPressed: () => Navigator.of(context).maybePop(),
+                icon: const Icon(Icons.close_rounded, color: Colors.white),
+                style: IconButton.styleFrom(backgroundColor: Colors.black54),
+              ),
+            ),
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 12,
+              child: IgnorePointer(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      design.title,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (byline.isNotEmpty)
+                      Text(
+                        byline,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 13,
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ],

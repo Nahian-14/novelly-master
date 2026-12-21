@@ -5,6 +5,7 @@ import '../logout_confirmation.dart';
 import '../Splash,login,register/login.dart';
 import '../auth/auth_service.dart';
 import '../chat/direct_chat.dart';
+import '../main_page/book_detail.dart';
 import '../main_page/novelly_bottom_navigation.dart';
 import '../main_page/writer_profile.dart';
 import '../cover/commissions_screen.dart';
@@ -155,12 +156,16 @@ class PublisherBook {
     required this.year,
     this.author = '',
     this.imagePath,
+    this.detail,
   });
 
   final String title;
   final String year;
   final String author;
   final String? imagePath;
+
+  /// Opens the book details page when the book is tapped.
+  final BookDetail? detail;
 }
 
 class PublisherProfileScreen extends StatefulWidget {
@@ -211,13 +216,35 @@ class _PublisherProfileScreenState extends State<PublisherProfileScreen> {
         );
       }
       final ownBooks = result.whereType<Map<String, dynamic>>().map((json) {
+        String text(String key) => json[key] is String ? json[key] as String : '';
+        final imageUrl = json['imageUrl'] is String
+            ? api.absoluteUrl(json['imageUrl'] as String)
+            : null;
+        final pages = int.tryParse(text('pageCount'));
         return PublisherBook(
-          title: json['title'] is String ? json['title'] as String : '',
-          year: json['year'] is String ? json['year'] as String : '',
-          author: json['author'] is String ? json['author'] as String : '',
-          imagePath: json['imageUrl'] is String
-              ? api.absoluteUrl(json['imageUrl'] as String)
-              : null,
+          title: text('title'),
+          year: text('year'),
+          author: text('author'),
+          imagePath: imageUrl,
+          detail: BookDetail(
+            title: text('title'),
+            author: text('author').isEmpty ? 'Unknown author' : text('author'),
+            rating: 0,
+            creatorUid: text('authorUid').isEmpty ? null : text('authorUid'),
+            isPublished: true,
+            pageCount: pages,
+            genres: text('genre').isEmpty ? const [] : [text('genre')],
+            description: text('description'),
+            coverImagePath: imageUrl,
+            isbn: text('isbn').isEmpty ? null : text('isbn'),
+            publication: text('publication').isEmpty
+                ? (text('publisherName').isEmpty ? null : text('publisherName'))
+                : text('publication'),
+            goodreadsLink: text('goodreadsLink').isEmpty
+                ? null
+                : text('goodreadsLink'),
+            reviews: const [],
+          ),
         );
       }).toList();
       // Books writers published naming this publisher, and those writers,
@@ -251,6 +278,7 @@ class _PublisherProfileScreenState extends State<PublisherProfileScreen> {
               imagePath: linked.imageUrl == null
                   ? null
                   : api.absoluteUrl(linked.imageUrl!),
+              detail: linked.toDetail(),
             ),
       ];
       final writerNames = <String>[];
@@ -986,6 +1014,21 @@ class _PublisherBookTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final imagePath = book.imagePath;
+    final detail = book.detail;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: detail == null
+          ? null
+          : () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => BookDetailScreen(book: detail),
+              ),
+            ),
+      child: _tileBody(imagePath),
+    );
+  }
+
+  Widget _tileBody(String? imagePath) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
