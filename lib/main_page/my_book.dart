@@ -62,6 +62,8 @@ class _MyBookScreenState extends State<MyBookScreen> {
         setState(() => _publisherUid = null);
       }
     });
+    final cached = _bookApi.cachedMyBooks();
+    if (cached != null) _books.addAll(cached.map(_myBookFromRemote));
     _loadBooks();
   }
 

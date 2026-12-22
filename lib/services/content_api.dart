@@ -4,6 +4,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
+import 'response_cache.dart';
+
 class ContentApiException implements Exception {
   const ContentApiException(this.message);
 
@@ -52,7 +54,14 @@ class ContentApi {
     };
   }
 
-  Future<Object?> get(String path) => request('GET', path);
+  Future<Object?> get(String path) async {
+    final result = await request('GET', path);
+    ResponseCache.put(path, result);
+    return result;
+  }
+
+  /// The last successful response for [path] (this user), or null.
+  static Object? cached(String path) => ResponseCache.peek(path);
 
   Future<Object?> post(String path, Map<String, dynamic> body) =>
       request('POST', path, body: body);

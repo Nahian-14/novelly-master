@@ -361,7 +361,17 @@ class _WriterProfileScreenState extends State<WriterProfileScreen> {
     } else {
       _avatarPath = _profile.profileImagePath;
     }
-    if (_profile.accountId.isNotEmpty) _loadProfile(_profile.accountId);
+    if (_profile.accountId.isNotEmpty) {
+      // Paint the last known profile at once; the refresh follows.
+      final cached = ContentApi.cached(
+        '/api/profiles/${Uri.encodeComponent(_profile.accountId)}',
+      );
+      if (cached is Map<String, dynamic>) {
+        _profile = WriterProfile.fromJson(cached);
+        _avatarPath = _profile.profileImagePath;
+      }
+      _loadProfile(_profile.accountId);
+    }
   }
 
   Future<void> _loadProfile(String uid) async {

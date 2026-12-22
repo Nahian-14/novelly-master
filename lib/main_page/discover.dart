@@ -71,6 +71,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   void initState() {
     super.initState();
     _selectedTab = widget.initialTab;
+    _showCachedContent();
     _loadRemoteContent();
     _loadFollowingFeed();
   }
@@ -104,6 +105,24 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     }
   }
 
+  bool _loadingContent = true;
+
+  /// Shows what the last visit downloaded straight away (no empty screen).
+  void _showCachedContent() {
+    final books = BookApi().cachedAllBooks();
+    final publisherBooks = ContentApi.cached('/api/publisher-books');
+    final publishers = ContentApi.cached('/api/profiles?role=Publisher');
+    final coverArtists = ContentApi.cached('/api/profiles?role=Cover%20Artist');
+    if (books == null ||
+        publisherBooks is! List ||
+        publishers is! List ||
+        coverArtists is! List) {
+      return;
+    }
+    _assignContent([books, publisherBooks, publishers, coverArtists]);
+    _loadingContent = false;
+  }
+
   Future<void> _loadRemoteContent() async {
     try {
       final values = await Future.wait<Object?>([
@@ -114,6 +133,20 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       ]);
       if (!mounted) return;
       setState(() {
+        _assignContent(values);
+        _loadingContent = false;
+      });
+    } catch (error) {
+      debugPrint('Could not load public content: $error');
+      if (!mounted) return;
+      setState(() => _loadingContent = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not load public content: $error')),
+      );
+    }
+  }
+
+  void _assignContent(List<Object?> values) {
         final writerBooks = values[0] as List<RemoteBook>;
         final publisherBooks = values[1] as List;
         _remoteBooks = [
@@ -159,14 +192,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             .whereType<Map<String, dynamic>>()
             .map(WriterProfile.fromJson)
             .toList();
-      });
-    } catch (error) {
-      debugPrint('Could not load public content: $error');
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not load public content: $error')),
-      );
-    }
   }
 
   List<int> get _visibleTabIds =>
@@ -704,7 +729,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           _buildEmptySection(
             _selectedFilter == 'Following'
                 ? 'Follow writers to see their new books here'
-                : 'No books found',
+                : (_loadingContent ? 'Loading books…' : 'No books found'),
           )
         else if (_gridView)
           _buildGridView(books, availableWidth, theme)

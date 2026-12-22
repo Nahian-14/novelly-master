@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 
+import 'response_cache.dart';
+
 class BookApiException implements Exception {
   const BookApiException(this.message);
 
@@ -125,6 +127,20 @@ class BookApi {
       'Authorization': 'Bearer $token',
       'Content-Type': 'application/json',
     };
+  }
+
+  /// Books from the last successful fetch, or null if there was none yet.
+  List<RemoteBook>? cachedMyBooks() => _cachedList('/api/books/mine');
+
+  List<RemoteBook>? cachedAllBooks() => _cachedList('/api/books');
+
+  List<RemoteBook>? _cachedList(String path) {
+    final body = ResponseCache.peek(path);
+    if (body is! List) return null;
+    return body
+        .whereType<Map<String, dynamic>>()
+        .map(RemoteBook.fromJson)
+        .toList();
   }
 
   Future<List<RemoteBook>> fetchMyBooks() => _fetchList('/api/books/mine');
@@ -254,6 +270,7 @@ class BookApi {
     if (body is! List) {
       throw const BookApiException('The backend returned an invalid response.');
     }
+    ResponseCache.put(path, body);
     return body
         .whereType<Map<String, dynamic>>()
         .map(RemoteBook.fromJson)
