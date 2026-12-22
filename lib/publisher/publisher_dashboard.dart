@@ -515,7 +515,12 @@ class _PublisherDashboardScreenState extends State<PublisherDashboardScreen> {
   }
 
   Future<void> _pickBookImage() async {
-    final image = await ImagePicker().pickImage(source: ImageSource.gallery);
+    final image = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1600,
+      maxHeight: 1600,
+      imageQuality: 85,
+    );
     if (image != null && mounted) {
       final bytes = await image.readAsBytes();
       setState(() {

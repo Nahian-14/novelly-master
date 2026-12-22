@@ -1143,7 +1143,12 @@ class _CoverArtistProfileEditDialogState
   Future<void> _pickAvatar() async {
     setState(() => _pickingAvatar = true);
     try {
-      final image = await ImagePicker().pickImage(source: ImageSource.gallery);
+      final image = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1600,
+      maxHeight: 1600,
+      imageQuality: 85,
+    );
       if (image != null && mounted) setState(() => _avatarPath = image.path);
     } finally {
       if (mounted) setState(() => _pickingAvatar = false);

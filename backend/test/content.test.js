@@ -260,6 +260,37 @@ test('published image media is returned as the original binary bytes', async (t)
   assert.equal(book.imageBase64, expectedImage.toString('base64'));
 });
 
+test('?w= returns a smaller image, and a bad width returns the original', async (t) => {
+  const { default: sharp } = await import('sharp');
+  const original = await sharp({
+    create: { width: 1200, height: 800, channels: 3, background: { r: 200, g: 30, b: 30 } },
+  })
+    .png()
+    .toBuffer();
+  const baseUrl = await startTestServer(t, ({ books }) => {
+    books.documents.set('big', {
+      _id: 'big',
+      authorUid: 'user-1',
+      status: 'published',
+      imageData: original,
+      imageContentType: 'image/png',
+    });
+  });
+
+  const small = await fetch(`${baseUrl}/public/media/books/big?w=200`);
+  assert.equal(small.status, 200);
+  assert.equal(small.headers.get('content-type'), 'image/webp');
+  const smallBytes = Buffer.from(await small.arrayBuffer());
+  assert.ok(smallBytes.length < original.length);
+  assert.equal((await sharp(smallBytes).metadata()).width, 200);
+
+  for (const w of ['abc', '5', '99999']) {
+    const full = await fetch(`${baseUrl}/public/media/books/big?w=${w}`);
+    assert.equal(full.headers.get('content-type'), 'image/png', w);
+    assert.deepEqual(Buffer.from(await full.arrayBuffer()), original);
+  }
+});
+
 test('public profiles omit account email and private publisher terms', async (t) => {
   const baseUrl = await startTestServer(t);
   const response = await fetch(`${baseUrl}/api/profiles?role=Cover%20Artist`, {

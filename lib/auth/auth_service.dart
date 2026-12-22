@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../services/profile_api.dart';
+import '../services/response_cache.dart';
 
 class UserAuthProfile {
   final String uid;
@@ -205,6 +206,7 @@ class AuthService {
   /// Sign out current user.
   Future<void> signOut() async {
     try {
+      await ResponseCache.clear();
       await _auth.signOut();
     } catch (e) {
       debugPrint('Sign out error: $e');

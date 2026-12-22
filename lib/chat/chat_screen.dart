@@ -78,7 +78,12 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _pickImage() async {
     try {
-      final image = await _imagePicker.pickImage(source: ImageSource.gallery);
+      final image = await _imagePicker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1600,
+      maxHeight: 1600,
+      imageQuality: 85,
+    );
       if (image == null || !mounted) return;
       if (widget.service.usesMongo) {
         await widget.service.sendImageMessageToMongo(

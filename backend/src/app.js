@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
+import compression from 'compression';
 import cors from 'cors';
 import express from 'express';
 
 import { registerCommissionRoutes } from './commissions.js';
 import { createCollaborations } from './collaborations.js';
 import { registerSocialRoutes } from './social.js';
+import { requestedWidth, thumbnailOf } from './thumbnails.js';
 
 const localhostOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
@@ -241,11 +243,22 @@ export function createApp({
 
   app.disable('x-powered-by');
   app.use(buildCors({ corsOrigins, allowLocalhostOrigins }));
+  app.use(compression());
   app.use(express.json({ limit: '8mb' }));
 
   app.get('/health', (_request, response) => {
     response.json({ status: 'ok' });
   });
+
+  // Sends a stored image, as a smaller copy when `?w=` asks for one.
+  async function sendStoredImage(request, response, data, contentType, cacheKey) {
+    const buffer = storedImageBuffer(data);
+    const width = requestedWidth(request.query.w);
+    const thumbnail = width ? await thumbnailOf(buffer, width, cacheKey) : null;
+    response.set('Content-Type', thumbnail?.contentType ?? contentType);
+    response.set('Cache-Control', 'public, max-age=3600');
+    return response.send(thumbnail?.buffer ?? buffer);
+  }
 
   app.get('/public/media/:collection/:id', async (request, response) => {
     const { collection: collectionName, id } = request.params;
@@ -262,9 +275,13 @@ export function createApp({
       if (!document?.imageData) {
         return response.status(404).json({ error: 'Image not found.' });
       }
-      response.set('Content-Type', document.imageContentType);
-      response.set('Cache-Control', 'public, max-age=300');
-      return       response.send(storedImageBuffer(document.imageData));
+      return sendStoredImage(
+        request,
+        response,
+        document.imageData,
+        document.imageContentType,
+        `${collection}/${id}/${document.updatedAt?.valueOf?.() ?? ''}`,
+      );
     }
 
     if (collectionName === 'profiles') {
@@ -272,18 +289,26 @@ export function createApp({
       if (!profile?.profileImageData) {
         return response.status(404).json({ error: 'Image not found.' });
       }
-      response.set('Content-Type', profile.profileImageContentType);
-      response.set('Cache-Control', 'public, max-age=300');
-      return response.send(storedImageBuffer(profile.profileImageData));
+      return sendStoredImage(
+        request,
+        response,
+        profile.profileImageData,
+        profile.profileImageContentType,
+        `profiles/${id}/${profile.updatedAt?.valueOf?.() ?? ''}`,
+      );
     }
     if (collectionName === 'publisher-profiles') {
       const profile = await profiles.findOne({ _id: id });
       if (!profile?.publisherProfile?.imageData) {
         return response.status(404).json({ error: 'Image not found.' });
       }
-      response.set('Content-Type', profile.publisherProfile.imageContentType);
-      response.set('Cache-Control', 'public, max-age=300');
-      return response.send(storedImageBuffer(profile.publisherProfile.imageData));
+      return sendStoredImage(
+        request,
+        response,
+        profile.publisherProfile.imageData,
+        profile.publisherProfile.imageContentType,
+        `publisher-profiles/${id}/${profile.updatedAt?.valueOf?.() ?? ''}`,
+      );
     }
 
     return response.status(404).json({ error: 'Image not found.' });

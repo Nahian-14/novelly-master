@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import 'book_api.dart';
 import 'content_api.dart';
+import 'response_cache.dart';
 
 /// Warms things up before the user opens a tab: wakes the (free-tier) server
 /// and downloads the main lists into [ResponseCache].
@@ -14,7 +15,6 @@ class AppPrefetch {
 
   static bool _started = false;
   static bool _warming = false;
-  static StreamSubscription<User?>? _subscription;
 
   /// Call once at app start (after Firebase is initialised).
   static void start() {
@@ -22,7 +22,7 @@ class AppPrefetch {
     _started = true;
     unawaited(wakeServer());
     try {
-      _subscription = FirebaseAuth.instance.authStateChanges().listen((user) {
+      FirebaseAuth.instance.authStateChanges().listen((user) {
         if (user != null) unawaited(warm());
       });
     } catch (error) {

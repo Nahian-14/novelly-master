@@ -356,7 +356,12 @@ class _MyBookScreenState extends State<MyBookScreen> {
   }
 
   Future<void> _pickImage() async {
-    final image = await ImagePicker().pickImage(source: ImageSource.gallery);
+    final image = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1600,
+      maxHeight: 1600,
+      imageQuality: 85,
+    );
     if (image != null && mounted) setState(() => _imagePath = image.path);
   }
 

@@ -6,6 +6,7 @@ import '../cover/cover_design.dart';
 import '../theme/theme_controller.dart';
 import '../widgets/boi_mela_banner.dart';
 import '../services/book_api.dart';
+import '../widgets/skeleton.dart';
 import '../services/content_api.dart';
 import '../services/social_api.dart';
 import '../services/local_search_cache.dart';
@@ -725,11 +726,20 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             });
           },
         ),
-        if (books.isEmpty)
+        if (books.isEmpty && _loadingContent && _selectedFilter != 'Following')
+          SkeletonBookGrid(
+            columns: availableWidth >= 900
+                ? 4
+                : availableWidth >= 650
+                ? 3
+                : 2,
+            aspectRatio: availableWidth < 600 ? 0.95 : 0.72,
+          )
+        else if (books.isEmpty)
           _buildEmptySection(
             _selectedFilter == 'Following'
                 ? 'Follow writers to see their new books here'
-                : (_loadingContent ? 'Loading books…' : 'No books found'),
+                : 'No books found',
           )
         else if (_gridView)
           _buildGridView(books, availableWidth, theme)

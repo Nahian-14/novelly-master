@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'auth/splash_screen.dart';
 import 'firebase_options.dart';
 import 'services/prefetch.dart';
+import 'services/response_cache.dart';
 import 'theme/theme_controller.dart';
 
 Future<void> main() async {
@@ -17,6 +18,7 @@ Future<void> main() async {
   } catch (e) {
     debugPrint('Firebase initialization notice: $e');
   }
+  await ResponseCache.init();
   AppPrefetch.start();
   runApp(const MyApp());
 }

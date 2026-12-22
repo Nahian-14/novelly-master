@@ -849,7 +849,7 @@ class _BookCover extends StatelessWidget {
           ? Image(
               image: imageBytes != null
                   ? MemoryImage(imageBytes!)
-                  : imageProviderForPath(imagePath!),
+                  : imageProviderForPath(imagePath!, width: 1200),
               fit: BoxFit.contain,
               width: width,
               height: height,

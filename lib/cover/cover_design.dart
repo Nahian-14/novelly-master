@@ -1,6 +1,10 @@
 import 'dart:typed_data';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+
+import '../widgets/image_provider_for_path.dart';
+import '../widgets/skeleton.dart';
 
 @immutable
 class CoverDesign {
@@ -83,11 +87,15 @@ class CoverDesignArtwork extends StatelessWidget {
     required this.design,
     this.compact = false,
     this.fit = BoxFit.cover,
+    this.fullSize = false,
     super.key,
   });
 
   final CoverDesign design;
   final bool compact;
+
+  /// Download the original upload instead of a smaller copy (full-screen view).
+  final bool fullSize;
 
   /// `BoxFit.contain` shows the whole picture instead of cropping its edges.
   final BoxFit fit;
@@ -118,12 +126,14 @@ class CoverDesignArtwork extends StatelessWidget {
           border: Border.all(color: design.color.withValues(alpha: .48)),
           borderRadius: BorderRadius.circular(compact ? 5 : 7),
         ),
-        child: Image.network(
-          design.imageUrl!,
+        child: CachedNetworkImage(
+          imageUrl: fullSize ? design.imageUrl! : thumbnailUrl(design.imageUrl!),
           width: double.infinity,
           height: double.infinity,
           fit: fit,
-          errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined),
+          fadeInDuration: const Duration(milliseconds: 150),
+          placeholder: (_, _) => const SkeletonBox(radius: 0),
+          errorWidget: (_, _, _) => const Icon(Icons.broken_image_outlined),
         ),
       );
     }
@@ -280,6 +290,7 @@ class _CoverViewerState extends State<_CoverViewer> {
                     child: CoverDesignArtwork(
                       design: design,
                       fit: BoxFit.contain,
+                      fullSize: true,
                     ),
                   ),
                 ),

@@ -58,7 +58,12 @@ class _CoverDesignFormState extends State<_CoverDesignForm> {
   Future<void> _uploadCover() async {
     setState(() => _pickingImage = true);
     try {
-      final image = await ImagePicker().pickImage(source: ImageSource.gallery);
+      final image = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1600,
+      maxHeight: 1600,
+      imageQuality: 85,
+    );
       if (image == null || !mounted) return;
       final bytes = await image.readAsBytes();
       if (!mounted) return;
